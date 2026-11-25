@@ -8,6 +8,7 @@ export default function Layout() {
         <nav>
           <NavLink to="/"          end>Кабинет студента</NavLink>
           <NavLink to="/tasks">Задачи</NavLink>
+          <NavLink to="/test-zone">Тестовая зона</NavLink>
           <NavLink to="/teacher">Преподаватель</NavLink>
           <NavLink to="/constructor">Конструктор задач</NavLink>
           <NavLink to="/anticheat">Античит</NavLink>

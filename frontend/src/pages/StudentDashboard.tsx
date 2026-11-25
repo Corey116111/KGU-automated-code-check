@@ -55,7 +55,7 @@ export default function StudentDashboard() {
         ) : (
           tasks
             .filter(t => !(t as any).solved) 
-            .map(t => <TaskCard key={t.id} task={{ ...t, solved: false }} />)
+            .map(t => <TaskCard key={t.task_id} task={{ ...t, solved: false }} />)
         )}
       </div>
     </>

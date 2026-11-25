@@ -13,6 +13,11 @@ import uuid
 
 router = APIRouter()
 
+@router.get("/languages", response_model=List[Language], tags=['Languages'])
+def get_languages(db: Session = Depends(get_db)):
+    """Возвращает список языков программирования"""
+    return db.query(LanguageModel).all()
+
 
 @router.get("", response_model=List[Task], tags=['Tasks'])
 def get_all_tasks(db: Session = Depends(get_db)):
@@ -155,8 +160,3 @@ def delete_test_case(task_id: str, test_id: int, db: Session = Depends(get_db)):
 	return 
 
 
-@router.get("/languages", response_model=List[Language], tags=['Languages'])
-def get_languages(db: Session = Depends(get_db)):
-    """Возвращает список языков программирования"""
-	
-    return db.query(LanguageModel).all()

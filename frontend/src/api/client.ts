@@ -20,6 +20,11 @@ export const apiClient = {
     const response = await api.post('/tasks',taskData);
     return response.data;
   },
+  updateTask: async (taskId: string, taskData: any): Promise<Task> => (await api.patch(`/tasks/${taskId}/edit`, taskData)).data,
+  getTestCases: async (taskId: string) => (await api.get(`/tasks/${taskId}/test-cases`)).data,
+  createTestCase: async (taskId: string, data: { input_data: string; expected_output: string; is_public: boolean }) => (await api.post(`/tasks/${taskId}/test-cases`, data)).data,
+  updateTestCase: async (taskId: string, testId: number, data: { input_data: string; expected_output: string; is_public: boolean }) => (await api.patch(`/tasks/${taskId}/test-cases/${testId}`, data)).data,
+  deleteTestCase: async (taskId: string, testId: number) => api.delete(`/tasks/${taskId}/test-cases/${testId}`),
   getUser:  async (): Promise<User> => mockUser,
   submitCode: async (_taskId: string, _code: string): Promise<Submission> => ({
     id: 'sub-' + Date.now(),

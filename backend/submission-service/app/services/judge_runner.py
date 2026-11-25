@@ -26,11 +26,12 @@ async def _run_judge(submission_id: str, db: Session):
 
     try:
         async with httpx.AsyncClient(timeout=10) as client:
-            resp = await client.get(
-                f"{settings.task_service_url}/api/tasks/{submission.task_id}/test-cases"
-            )
-            resp.raise_for_status()
-            test_cases = resp.json()
+            task_response = await client.get(f"{settings.task_service_url}/api/tasks/{submission.task_id}")
+            task_response.raise_for_status()
+            task = task_response.json()
+            tests_response = await client.get(f"{settings.task_service_url}/api/tasks/{submission.task_id}/test-cases")
+            tests_response.raise_for_status()
+            test_cases = tests_response.json()
     except Exception as e:
         submission.status = "error"
         submission.verdict = f"Не удалось получить тесты: {e}"
@@ -52,6 +53,7 @@ async def _run_judge(submission_id: str, db: Session):
 
     client = Judge0Client()
     all_accepted = True
+    technical_error = None
 
     for tc in test_cases:
         try:
@@ -60,8 +62,8 @@ async def _run_judge(submission_id: str, db: Session):
                 language_id=language_id,
                 stdin=tc["input_data"],
                 expected_output=tc["expected_output"],
-                time_limit=20,  
-                memory_limit=256,
+                time_limit=task.get("time_limit", 20),
+                memory_limit=task.get("memory_limit", 256),
             )
             result = await client.wait_for_result(token)
         except Exception as e:
@@ -73,7 +75,8 @@ async def _run_judge(submission_id: str, db: Session):
             ))
             db.commit()
             all_accepted = False
-            break
+            technical_error = str(e)
+            continue
 
         status_desc = result.get("status", {}).get("description", "Unknown")
         db.add(SubmissionResultModel(
@@ -87,10 +90,10 @@ async def _run_judge(submission_id: str, db: Session):
         ))
         db.commit()
 
-        if status_desc != "Accepted":
+        if status_desc not in ("Accepted",):
             all_accepted = False
-            break  
+            # Проверяем остальные тесты, чтобы показать полный результат запуска.
 
-    submission.status = "done"
-    submission.verdict = "Accepted" if all_accepted else "Not Accepted"
+    submission.status = "error" if technical_error else "done"
+    submission.verdict = technical_error or ("Accepted" if all_accepted else "Not Accepted")
     db.commit()

@@ -11,7 +11,7 @@ export default function TaskCard({ task }: { task: Task }) {
       <div>
         {task.solved
           ? <span className="badge ok">Решено</span>
-          : <Link to={`/task/${task.id}`} className="btn">Открыть</Link>}
+          : <Link to={`/task/${task.task_id}`} className="btn">Открыть</Link>}
       </div>
     </div>
   );

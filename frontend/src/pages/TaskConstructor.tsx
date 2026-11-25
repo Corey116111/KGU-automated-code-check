@@ -12,6 +12,7 @@ export default function TaskConstructor() {
   const [timeLimit, setTimeLimit] = useState(2);
   const [memLimit, setMemLimit] = useState(256);
   const [isSaving, setIsSaving] = useState(false);
+  const [testCases, setTestCases] = useState([{ input_data: '', expected_output: '' }]);
 
   const handleSave = async () => {
     if (!title || !statement) {
@@ -32,7 +33,12 @@ export default function TaskConstructor() {
 
       console.log("Отправляем на бэкенд:", newTaskData);
       
-      await apiClient.createTasks(newTaskData);
+      const created = await apiClient.createTasks(newTaskData);
+      for (const test of testCases) {
+        if (test.input_data.trim() || test.expected_output.trim()) {
+          await apiClient.createTestCase(created.task_id, { ...test, is_public: true });
+        }
+      }
       
       alert("Задача успешно создана!");
       navigate('/'); 
@@ -82,11 +88,20 @@ export default function TaskConstructor() {
             onChange={(e) => setStatement(e.target.value)} 
             placeholder="Опишите условие задачи..."
           />
+          <h3 style={{ marginTop: 24 }}>Тест-кейсы</h3>
+          {testCases.map((test, index) => <div className="card" key={index} style={{ marginBottom: 12 }}>
+            <strong>Тест {index + 1}</strong>
+            <label className="muted" style={{ display: 'block', marginTop: 8 }}>Входные данные</label>
+            <textarea value={test.input_data} onChange={e => setTestCases(list => list.map((item, i) => i === index ? { ...item, input_data: e.target.value } : item))} placeholder="Например: 2 3" />
+            <label className="muted" style={{ display: 'block', marginTop: 8 }}>Ожидаемый ответ</label>
+            <textarea value={test.expected_output} onChange={e => setTestCases(list => list.map((item, i) => i === index ? { ...item, expected_output: e.target.value } : item))} placeholder="Например: 5" />
+            {testCases.length > 1 && <button className="btn secondary" style={{ marginTop: 8 }} onClick={() => setTestCases(list => list.filter((_, i) => i !== index))}>Удалить тест</button>}
+          </div>)}
           <div style={{ marginTop: 12, display: 'flex', gap: '10px' }}>
             <button className="btn" onClick={handleSave} disabled={isSaving}>
               {isSaving ? 'Сохранение...' : 'Сохранить задачу'}
             </button>
-            <button className="btn secondary" type="button">Добавить тест-кейс (в разработке)</button>
+            <button className="btn secondary" type="button" onClick={() => setTestCases(list => [...list, { input_data: '', expected_output: '' }])}>Добавить тест-кейс</button>
           </div>
         </div>
       </div>

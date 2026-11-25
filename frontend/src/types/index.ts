@@ -8,11 +8,14 @@ export interface User {
 }
 
 export interface Task {
-  id: string;
+  task_id: string;
   title: string;
-  difficulty: number; // 800..3000 (Elo-подобная)
+  difficulty: string;
   topic: string;      // "Циклы", "Массивы"...
   solved?: boolean;
+  description?: string;
+  time_limit?: number;
+  memory_limit?: number;
 }
 
 export type Verdict =
