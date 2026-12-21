@@ -1,0 +1,121 @@
+name: codejudge
+
+x-judge0: &judge0
+  image: ${JUDGE0_IMAGE:-mrkushalsm/judge0:latest}
+  privileged: true
+  volumes:
+    - ./backend/judge0.conf:/judge0.conf:ro
+
+services:
+  task-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: task
+      POSTGRES_PASSWORD: task
+      POSTGRES_DB: task
+    volumes:
+      - task-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U task -d task"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  task-service:
+    build: ./backend/task-service
+    ports: ["127.0.0.1:8000:8000"]
+    environment:
+      DB_HOST: task-db
+      DB_PORT: "5432"
+      DB_USER: task
+      DB_PASSWORD: task
+      DB_NAME: task
+    depends_on:
+      task-db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/tasks', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
+  submission-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: sub
+      POSTGRES_PASSWORD: sub
+      POSTGRES_DB: submission
+    volumes:
+      - submission-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U sub -d submission"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  submission-service:
+    build: ./backend/submission-service
+    ports: ["127.0.0.1:8001:8000"]
+    environment:
+      DATABASE_URL: postgresql://sub:sub@submission-db:5432/submission
+      TASK_SERVICE_URL: http://task-service:8000
+      JUDGE0_URL: http://judge0-server:2358
+    depends_on:
+      submission-db:
+        condition: service_healthy
+      task-service:
+        condition: service_healthy
+      judge0-server:
+        condition: service_healthy
+      judge0-worker:
+        condition: service_started
+
+  judge0-server:
+    <<: *judge0
+    depends_on:
+      judge0-db:
+        condition: service_healthy
+      judge0-redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "ruby", "-rnet/http", "-e", "abort unless Net::HTTP.get_response(URI('http://127.0.0.1:2358/languages')).is_a?(Net::HTTPSuccess)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+      start_period: 30s
+
+  judge0-worker:
+    <<: *judge0
+    command: ["./scripts/workers"]
+    cgroup: host
+    depends_on:
+      judge0-server:
+        condition: service_healthy
+
+  judge0-db:
+    image: postgres:16.2
+    env_file: ./backend/judge0.conf
+    volumes:
+      - judge0-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  judge0-redis:
+    image: redis:7.2.4
+    env_file: ./backend/judge0.conf
+    command: ["sh", "-c", "exec redis-server --appendonly no --requirepass \"$$REDIS_PASSWORD\""]
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -qx PONG"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  task-data:
+    name: task-service_pgdata
+  submission-data:
+    name: submission-service_submission_pgdata
+  judge0-data:
