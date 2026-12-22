@@ -6,10 +6,13 @@ services:
     environment:
       - DATABASE_URL=postgresql://sub:sub@submission-db:5432/submission
       - JUDGE0_URL=http://judge0-server:2358
-      - TASK_SERVICE_URL=http://task-fastapi-cont:8000
+      - TASK_SERVICE_URL=http://host.docker.internal:8000
     depends_on:
       submission-db:
         condition: service_healthy
+    networks:
+      - default
+      - task-network
 
   submission-db:
     image: postgres:15-alpine
@@ -26,3 +29,8 @@ services:
 
 volumes:
   submission_pgdata:
+
+networks:
+  task-network:
+    external: true
+    name: task-service_default
