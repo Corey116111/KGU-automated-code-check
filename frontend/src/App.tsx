@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route } from 'react-router-dom';
+import { Navigate, Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
 import StudentDashboard from './pages/StudentDashboard';
 import TaskPage from './pages/TaskPage';
@@ -15,6 +15,7 @@ export default function App() {
     <Route path="/" element={<Layout />}>
       <Route index element={<StudentDashboard />} />
       <Route path="tasks" element={<StudentDashboard />} />
+      <Route path="test-zone" element={<Navigate to="/tasks" replace />} />
       <Route path="task/:id" element={<TaskPage />} />
       <Route path="task/:id/edit" element={<TaskConstructor />} />
       <Route path="teacher" element={<StudentDashboard bank />} />

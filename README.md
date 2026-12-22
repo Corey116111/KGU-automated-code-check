@@ -1,4 +1,4 @@
-# Локальный запуск 
+# Локальный запуск
 
 ```powershell
 docker compose up -d --build
@@ -17,5 +17,3 @@ npm run dev
 
 Frontend: http://localhost:5173
 Docs: http://localhost:8000/docs
-
-
