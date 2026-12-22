@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { Navigate, Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
 import StudentDashboard from './pages/StudentDashboard';
@@ -6,7 +7,8 @@ import TaskConstructor from './pages/TaskConstructor';
 import History from './pages/History';
 import Report from './components/VerdictPanel';
 import AntiCheatPage from './pages/AntiCheatPage';
-import AnalyticsPage from './pages/AnalyticsPage';
+
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 
 export default function App() {
   return <Routes>
@@ -21,7 +23,11 @@ export default function App() {
       <Route path="history" element={<History />} />
       <Route path="history/:id" element={<Report />} />
       <Route path="anticheat" element={<AntiCheatPage />} />
-      <Route path="analytics" element={<AnalyticsPage />} />
+      <Route path="analytics" element={
+        <Suspense fallback={<p role="status">Загружаем аналитику…</p>}>
+          <AnalyticsPage />
+        </Suspense>
+      } />
     </Route>
   </Routes>;
 }
