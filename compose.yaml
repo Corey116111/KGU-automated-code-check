@@ -93,11 +93,25 @@ services:
     <<: *judge0
     command: ["./scripts/workers"]
     cgroup: host
+    environment:
+      COUNT: "${JUDGE0_WORKERS:-2}"
     depends_on:
       judge0-server:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "ruby", "-rnet/http", "-rjson", "-e", "queues = JSON.parse(Net::HTTP.get(URI('http://judge0-server:2358/workers'))); abort unless queues.any? { |queue| queue.fetch('available', 0) > 0 }"]
+      # /workers only reports queues that exist, so it can be empty on a fresh Redis.
+      test:
+        - CMD
+        - bash
+        - -c
+        - |
+          source /api/scripts/load-config &&
+          exec ruby -rresque -ractive_support/core_ext/object/blank -rsocket -r/api/config/initializers/resque -e '
+            ready = Resque.workers.any? do |worker|
+              worker.hostname == Socket.gethostname && File.directory?("/proc/#{worker.pid}")
+            end
+            abort "No registered local Judge0 workers" unless ready
+          '
       interval: 5s
       timeout: 4s
       retries: 12
