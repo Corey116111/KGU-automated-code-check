@@ -1,87 +1,76 @@
-import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
-import { Link } from 'react-router-dom';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Clock3, Cpu, History, Play, Send } from 'lucide-react';
+import * as api from '../api/client';
+import { useStore } from '../store/useStore';
+import type { Language, Output, Task } from '../types';
 import CodeEditor from '../components/CodeEditor';
-import apiClient from '../api/client';
-import type { Task } from '../types';
-
-type Language = { code: string; name: string };
-type JudgeSubmission = { submission_id: string; status: string; verdict?: string | null; results: { test_id: number; verdict: string; time_ms?: number | null; memory_kb?: number | null; stderr?: string | null }[] };
-const defaultLanguages = [{ code: 'python', name: 'Python' }, { code: 'cpp', name: 'C++' }, { code: 'java', name: 'Java' }, { code: 'csharp', name: 'C#' }];
+import { Console } from '../components/VerdictPanel';
 
 export default function TaskPage() {
-  const { id } = useParams();
-  
-  const [task, setTask] = useState<Task | null>(null);
-  
-  const [code, setCode] = useState('print("Hello World")\n');
-  const [languages, setLanguages] = useState<Language[]>(defaultLanguages);
-  const [language, setLanguage] = useState('python');
-  const [submission, setSubmission] = useState<JudgeSubmission | null>(null);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState('');
+  const {id=''} = useParams();
+  const {data,error,reload} = api.useData(() => Promise.all([api.task(id),api.languages()]));
+  if (error) return <p role="alert">{error} <button onClick={reload}>Повторить</button></p>;
+  if (!data) return <p>Загружаем задание…</p>;
+  const [task,all] = data;
+  return <Workspace task={task} options={task.allowed_languages.length ? task.allowed_languages : all}/>;
+}
 
-  useEffect(() => {
-    if (id) {
-      apiClient.getTasks()
-        .then(tasks => {
-          const foundTask = tasks.find(t => t.task_id === id);
-          setTask(foundTask || null);
-        })
-        .catch(err => {
-          console.error("Ошибка загрузки задачи:", err);
-          setTask(null);
-        });
-    }
-  }, [id]);
-
-  useEffect(() => {
-    fetch('/api/tasks/languages').then(r => r.ok ? r.json() : Promise.reject()).then(data => { if (data.length) { setLanguages(data); setLanguage(data[0].code); } }).catch(() => {});
-  }, []);
-
-  const submit = async () => {
-    if (!task) return;
-    setSubmitting(true); setError(''); setSubmission(null);
+function Workspace({task:t,options}:{task:Task;options:Language[]}) {
+  const student = useStore(s => s.student);
+  const navigate = useNavigate();
+  const prefix = 'draft:'+student+':'+t.task_id+':';
+  const [lang,choose] = useState(options.find(l => l.code === localStorage.getItem(prefix+'lang'))?.code || options[0]?.code || '');
+  const [code,setCode] = useState(() => localStorage.getItem(prefix+lang) || '');
+  const [stdin,setInput] = useState(t.test_cases[0]?.input_data || '');
+  const [output,setOutput] = useState<Output>();
+  const [busy,setBusy] = useState('');
+  const [error,setError] = useState('');
+  const due = api.deadline(t);
+  const expired = due > 0 && due <= Date.now();
+  async function send(check:boolean) {
+    setBusy(check ? 'Отправляем…':'Выполняем…');
+    setError('');
+    setOutput(undefined);
     try {
-      const response = await fetch('/api/submissions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ task_id: task.task_id, language_code: language, source_code: code }) });
-      if (!response.ok) throw new Error(await response.text() || `Ошибка отправки: ${response.status}`);
-      const created: JudgeSubmission = await response.json(); setSubmission(created);
-      for (let attempt = 0; attempt < 120; attempt++) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        const result = await fetch(`/api/submissions/${created.submission_id}`);
-        if (!result.ok) throw new Error(`Не удалось получить результат: ${result.status}`);
-        const current: JudgeSubmission = await result.json(); setSubmission(current);
-        if (current.status === 'done' || current.status === 'error') break;
-      }
-    } catch (e) { setError(e instanceof Error ? e.message : 'Не удалось отправить решение'); }
-    finally { setSubmitting(false); }
-  };
-
-  if (!task) {
-    return <h1>Загрузка задачи или задача не найдена...</h1>;
+      const body = api.solution(t.task_id,lang,code);
+      if (check) {
+        const created = await api.submit(body);
+        navigate('/history/'+created.submission_id);
+      } else setOutput(await api.run(body,stdin));
+    } catch(e) {setError(api.message(e));}
+    finally {setBusy('');}
   }
-
-  return (
-    <>
-      <h1>{task.title}</h1>
-      <p className="muted">{task.topic} · сложность {task.difficulty}</p>
-      <p><Link className="btn secondary" to={`/task/${task.task_id}/edit`}>Редактировать задачу</Link></p>
-      
-      <div className="grid cols-2" style={{ marginTop: 16 }}>
-        <CodeEditor value={code} onChange={setCode} language={languages.find(item => item.code === language)?.name ?? language} />
-        
-        <div>
-          <div className="card">
-            <h3>Действия</h3>
-            <label className="muted">Язык<select value={language} onChange={e => setLanguage(e.target.value)}>{languages.map(item => <option key={item.code} value={item.code}>{item.name}</option>)}</select></label>
-            <button className="btn" style={{ marginTop: 12 }} disabled={submitting || !code.trim()} onClick={submit}>
-              {submitting ? 'Проверяется…' : 'Запустить проверку'}
-            </button>
-          </div>
-          {error && <div className="card" style={{ marginTop: 16, color: 'var(--err)' }}>{error}</div>}
-          {submission && <div className="card" style={{ marginTop: 16 }}><h3>Результат Judge0</h3><p><b>{submission.status === 'done' ? submission.verdict : submission.status === 'error' ? 'Ошибка проверки' : 'Ожидание / выполнение'}</b></p>{submission.status === 'error' && submission.verdict && <p style={{ color: 'var(--err)', whiteSpace: 'pre-wrap' }}>{submission.verdict}</p>}<p className="muted">Отправка: {submission.submission_id}</p>{submission.results?.map((result, index) => <div className="task-item" key={`${result.test_id}-${index}`}><div><b>Тест {result.test_id}</b><div className="muted">{result.verdict}{result.stderr ? ` · ${result.stderr}` : ''}</div></div><div className="muted">{result.time_ms ?? '—'} мс · {result.memory_kb != null ? `${(result.memory_kb / 1024).toFixed(1)} МБ` : '—'}</div></div>)}</div>}
+  return <>
+    <div className="row heading"><h1>{t.title}</h1><Link className="btn" to={'/history?task='+t.task_id}><History/>Мои попытки</Link></div>
+    <div className="columns work">
+      <section className="statement">
+        <div className="actions muted">{t.topic} · {api.difficulty[t.difficulty] || t.difficulty}<Clock3/>{t.time_limit} с <Cpu/>{t.memory_limit} МБ</div>
+        {!!due && <p>{expired?'Срок сдачи истёк':'Сдать до '+api.date(due)}</p>}
+        <p className="prose">{t.description}</p>
+        {t.test_cases.map((c,i) => <div key={c.test_id} className="sample">
+          <h3>Пример {i+1}</h3>
+          <div className="pair"><div>Ввод<pre>{c.input_data || '—'}</pre></div><div>Вывод<pre>{c.expected_output || '—'}</pre></div></div>
+          <button disabled={!!busy} onClick={() => {setInput(c.input_data);setOutput(undefined);}}>Подставить ввод</button>
+        </div>)}
+        <p className="muted">{t.test_count ? 'Всего тестов: '+t.test_count+' · скрытых: '+(t.test_count-t.test_cases.length) : 'Тестов пока нет. Доступен запуск со своим вводом.'}</p>
+      </section>
+      <section className="ide">
+        <div className="row"><select aria-label="Язык" value={lang} disabled={!!busy} onChange={e => {
+          choose(e.target.value);
+          localStorage.setItem(prefix+'lang',e.target.value);
+          setCode(localStorage.getItem(prefix+e.target.value) || '');
+          setOutput(undefined);
+        }}>{options.map(l => <option value={l.code} key={l.code}>{l.name}</option>)}</select>
+          <div className="actions"><button disabled={!!busy || expired || !code.trim() || !lang} onClick={() => send(false)}><Play/>Запустить</button>
+          <button className="primary" disabled={!!busy || expired || !t.test_count || !code.trim() || !lang} onClick={() => send(true)}><Send/>Отправить</button></div>
         </div>
-      </div>
-    </>
-  );
+        <CodeEditor value={code} onChange={v => {setCode(v);localStorage.setItem(prefix+lang,v);}}/>
+        <div className="console">
+          <label>Входные данные<textarea rows={3} value={stdin} onChange={e => setInput(e.target.value)}/></label>
+          <div aria-live="polite">{busy && <p>{busy}</p>}{error && <p role="alert">{error}</p>}{output && <Console output={output}/>}</div>
+        </div>
+      </section>
+    </div>
+  </>;
 }

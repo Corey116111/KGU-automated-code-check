@@ -10,14 +10,14 @@ def _encode(text: str) -> str:
 def _decode(text: Optional[str]) -> str:
     if not text:
         return ""
-    return base64.b64decode(text).decode()
+    return base64.b64decode(text).decode(errors="replace").replace("\x00", "�")
 
 class Judge0Client:
     def __init__(self, base_url: str = None):
         self.base_url = base_url or settings.judge0_url
 
     async def submit(self, source_code: str, language_id: int, stdin: str,
-                     expected_output: str, time_limit: int, memory_limit: int) -> str:
+                     expected_output: str | None, time_limit: int, memory_limit: int) -> str:
         """Отправляет код в Judge0, возвращает token."""
         async with httpx.AsyncClient(timeout=settings.judge0_timeout) as client:
             resp = await client.post(
@@ -26,7 +26,7 @@ class Judge0Client:
                     "source_code": _encode(source_code),
                     "language_id": language_id,
                     "stdin": _encode(stdin),
-                    "expected_output": _encode(expected_output),
+                    "expected_output": _encode(expected_output) if expected_output is not None else None,
                     "cpu_time_limit": time_limit,
                     "memory_limit": memory_limit * 1024,  # Judge0 в KB
                 },
