@@ -1,4 +1,5 @@
 from fastapi import FastAPI
+from sqlalchemy import text
 from app.db.database import Base, engine
 from app.models import submissions, submission_results
 from app.api.submissions import router as submissions_router
@@ -10,6 +11,24 @@ app.include_router(submissions_router, prefix="/api/submissions", tags=["Submiss
 @app.on_event("startup")
 def create_tables():
     Base.metadata.create_all(bind=engine)
+    with engine.begin() as conn:
+        conn.execute(text("""
+            ALTER TABLE submissions
+              ADD COLUMN IF NOT EXISTS student_id VARCHAR NOT NULL DEFAULT 'u1',
+              ADD COLUMN IF NOT EXISTS task_title VARCHAR,
+              ADD COLUMN IF NOT EXISTS total INTEGER,
+              ADD COLUMN IF NOT EXISTS appeal TEXT
+        """))
+        conn.execute(text("""
+            ALTER TABLE submission_results
+              ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE,
+              ADD COLUMN IF NOT EXISTS input_data TEXT,
+              ADD COLUMN IF NOT EXISTS expected_output TEXT
+        """))
+        conn.execute(text("""
+            UPDATE submissions SET status='error', verdict='Проверка прервана. Отправьте решение снова.'
+            WHERE status IN ('pending', 'running')
+        """))
 
 
 @app.get("/health")

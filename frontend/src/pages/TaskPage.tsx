@@ -1,58 +1,76 @@
-import { useState, useEffect } from 'react';
-import { useParams } from 'react-router-dom';
-import CodeEditor from '../components/CodeEditor';
-import VerdictPanel from '../components/VerdictPanel';
+import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Clock3, Cpu, History, Play, Send } from 'lucide-react';
+import * as api from '../api/client';
 import { useStore } from '../store/useStore';
-import apiClient from '../api/client';
-import type { Task } from '../types';
+import type { Language, Output, Task } from '../types';
+import CodeEditor from '../components/CodeEditor';
+import { Console } from '../components/VerdictPanel';
 
 export default function TaskPage() {
-  const { id } = useParams();
-  
-  const [task, setTask] = useState<Task | null>(null);
-  
-  const [code, setCode] = useState('print("Hello World")\n');
-  const { runCode, lastSubmission } = useStore();
+  const {id=''} = useParams();
+  const {data,error,reload} = api.useData(() => Promise.all([api.task(id),api.languages()]));
+  if (error) return <p role="alert">{error} <button onClick={reload}>Повторить</button></p>;
+  if (!data) return <p>Загружаем задание…</p>;
+  const [task,all] = data;
+  return <Workspace task={task} options={task.allowed_languages.length ? task.allowed_languages : all}/>;
+}
 
-  useEffect(() => {
-    if (id) {
-      apiClient.getTasks()
-        .then(tasks => {
-          const foundTask = tasks.find(t => t.id === id);
-          setTask(foundTask || null);
-        })
-        .catch(err => {
-          console.error("Ошибка загрузки задачи:", err);
-          setTask(null);
-        });
-    }
-  }, [id]);
-
-  if (!task) {
-    return <h1>Загрузка задачи или задача не найдена...</h1>;
+function Workspace({task:t,options}:{task:Task;options:Language[]}) {
+  const student = useStore(s => s.student);
+  const navigate = useNavigate();
+  const prefix = 'draft:'+student+':'+t.task_id+':';
+  const [lang,choose] = useState(options.find(l => l.code === localStorage.getItem(prefix+'lang'))?.code || options[0]?.code || '');
+  const [code,setCode] = useState(() => localStorage.getItem(prefix+lang) || '');
+  const [stdin,setInput] = useState(t.test_cases[0]?.input_data || '');
+  const [output,setOutput] = useState<Output>();
+  const [busy,setBusy] = useState('');
+  const [error,setError] = useState('');
+  const due = api.deadline(t);
+  const expired = due > 0 && due <= Date.now();
+  async function send(check:boolean) {
+    setBusy(check ? 'Отправляем…':'Выполняем…');
+    setError('');
+    setOutput(undefined);
+    try {
+      const body = api.solution(t.task_id,lang,code);
+      if (check) {
+        const created = await api.submit(body);
+        navigate('/history/'+created.submission_id);
+      } else setOutput(await api.run(body,stdin));
+    } catch(e) {setError(api.message(e));}
+    finally {setBusy('');}
   }
-
-  return (
-    <>
-      <h1>{task.title}</h1>
-      <p className="muted">{task.topic} · сложность {task.difficulty}</p>
-      
-      <div className="grid cols-2" style={{ marginTop: 16 }}>
-        <CodeEditor value={code} onChange={setCode} language="Python" />
-        
-        <div>
-          <div className="card">
-            <h3>Действия</h3>
-            <button className="btn" onClick={() => runCode(task.id, code)}>
-              Отправить на проверку
-            </button>
-          </div>
-          
-          <div style={{ marginTop: 16 }}>
-            <VerdictPanel sub={lastSubmission} />
-          </div>
+  return <>
+    <div className="row heading"><h1>{t.title}</h1><Link className="btn" to={'/history?task='+t.task_id}><History/>Мои попытки</Link></div>
+    <div className="columns work">
+      <section className="statement">
+        <div className="actions muted">{t.topic} · {api.difficulty[t.difficulty] || t.difficulty}<Clock3/>{t.time_limit} с <Cpu/>{t.memory_limit} МБ</div>
+        {!!due && <p>{expired?'Срок сдачи истёк':'Сдать до '+api.date(due)}</p>}
+        <p className="prose">{t.description}</p>
+        {t.test_cases.map((c,i) => <div key={c.test_id} className="sample">
+          <h3>Пример {i+1}</h3>
+          <div className="pair"><div>Ввод<pre>{c.input_data || '—'}</pre></div><div>Вывод<pre>{c.expected_output || '—'}</pre></div></div>
+          <button disabled={!!busy} onClick={() => {setInput(c.input_data);setOutput(undefined);}}>Подставить ввод</button>
+        </div>)}
+        <p className="muted">{t.test_count ? 'Всего тестов: '+t.test_count+' · скрытых: '+(t.test_count-t.test_cases.length) : 'Тестов пока нет. Доступен запуск со своим вводом.'}</p>
+      </section>
+      <section className="ide">
+        <div className="row"><select aria-label="Язык" value={lang} disabled={!!busy} onChange={e => {
+          choose(e.target.value);
+          localStorage.setItem(prefix+'lang',e.target.value);
+          setCode(localStorage.getItem(prefix+e.target.value) || '');
+          setOutput(undefined);
+        }}>{options.map(l => <option value={l.code} key={l.code}>{l.name}</option>)}</select>
+          <div className="actions"><button disabled={!!busy || expired || !code.trim() || !lang} onClick={() => send(false)}><Play/>Запустить</button>
+          <button className="primary" disabled={!!busy || expired || !t.test_count || !code.trim() || !lang} onClick={() => send(true)}><Send/>Отправить</button></div>
         </div>
-      </div>
-    </>
-  );
+        <CodeEditor value={code} onChange={v => {setCode(v);localStorage.setItem(prefix+lang,v);}}/>
+        <div className="console">
+          <label>Входные данные<textarea rows={3} value={stdin} onChange={e => setInput(e.target.value)}/></label>
+          <div aria-live="polite">{busy && <p>{busy}</p>}{error && <p role="alert">{error}</p>}{output && <Console output={output}/>}</div>
+        </div>
+      </section>
+    </div>
+  </>;
 }

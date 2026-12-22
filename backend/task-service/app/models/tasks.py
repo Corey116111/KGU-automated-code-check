@@ -1,4 +1,4 @@
-from sqlalchemy import Table, Column, String, Integer, Boolean, ForeignKey
+from sqlalchemy import Table, Column, String, Integer, Boolean, ForeignKey, DateTime
 from sqlalchemy.orm import relationship
 from db.database import Base  
 
@@ -25,11 +25,26 @@ class TaskModel(Base):
 
     test_cases = relationship(
         "TestCaseModel",
+        order_by="TestCaseModel.test_id",
         back_populates="task",
         cascade="all, delete-orphan"
     )
 
     allowed_languages = relationship(
         "LanguageModel", 
-        secondary=task_languages
+        secondary=task_languages, back_populates="tasks", order_by="LanguageModel.language_id"
     )
+    assignments = relationship("AssignmentModel", cascade="all, delete-orphan")
+
+    @property
+    def test_count(self):
+        return sum(bool(t.input_data or t.expected_output) for t in self.test_cases)
+
+
+class AssignmentModel(Base):
+    __tablename__ = "task_assignments"
+
+    task_id = Column(String, ForeignKey("tasks.task_id", ondelete="CASCADE"), primary_key=True)
+    kind = Column(String, primary_key=True)
+    target = Column(String, primary_key=True)
+    deadline = Column(DateTime(timezone=True), nullable=False)
