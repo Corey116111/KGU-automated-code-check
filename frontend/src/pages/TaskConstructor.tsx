@@ -18,7 +18,11 @@ export default function TaskConstructor() {
 
 function Editor({all,original}:{all:Language[];original?:Task}) {
   const navigate = useNavigate();
-  const [draft,setDraft] = useState<Draft>(() => original ? toDraft(original,all) : {
+  const [draft,setDraft] = useState<Draft>(() => original ? {
+    ...toDraft(original,all),
+    language_codes: all.filter(language => !original.allowed_languages.length ||
+      original.allowed_languages.some(allowed => allowed.code === language.code)).map(language => language.code),
+  } : {
     title:'',topic:'',difficulty:'Easy',description:'',time_limit:2,memory_limit:256,
     archived:false,language_codes:['python'],test_cases:[blank()],
   });
@@ -62,6 +66,8 @@ function Editor({all,original}:{all:Language[];original?:Task}) {
             <label>Память, МБ<input type="number" min={1} max={500} required value={draft.memory_limit || ''} onChange={e => update({memory_limit:Number(e.target.value)})}/></label>
           </div>
           <strong>Разрешённые языки</strong>
+          {original?.allowed_languages.some(language => !all.some(available => available.code === language.code)) &&
+            <p className="muted">У задачи были языки, недоступные в текущей среде. Выберите Python 3 или C# перед сохранением.</p>}
           <div className="checks">{all.map(l => <label key={l.code}><input type="checkbox" checked={draft.language_codes.includes(l.code)}
             onChange={e => update({language_codes:e.target.checked ? [...draft.language_codes,l.code] : draft.language_codes.filter(c=>c!==l.code)})}/>{l.name}</label>)}</div>
         </div>

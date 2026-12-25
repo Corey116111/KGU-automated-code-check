@@ -18,7 +18,7 @@ async def run_code(payload: Run):
     try:
         return await execute(payload, task, payload.stdin)
     except Exception:
-        logging.exception("Judge0 run failed")
+        logging.exception("Piston run failed")
         raise HTTPException(503, "Среда выполнения недоступна. Повторите запуск позже.")
 
 

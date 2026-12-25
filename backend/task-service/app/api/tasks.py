@@ -15,9 +15,8 @@ from db.database import get_db
 
 router = APIRouter()
 LANGUAGES = {
-    "python": "Python 3", "cpp": "C++", "java": "Java", "csharp": "C#",
-    "c": "C", "javascript": "JavaScript", "go": "Go", "rust": "Rust",
-    "pascal": "Pascal", "kotlin": "Kotlin", "typescript": "TypeScript",
+    "python": "Python 3",
+    "csharp": "C#",
 }
 
 
