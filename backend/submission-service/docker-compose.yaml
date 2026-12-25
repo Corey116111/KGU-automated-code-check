@@ -5,7 +5,7 @@ services:
     ports: ["8001:8000"]
     environment:
       - DATABASE_URL=postgresql://sub:sub@submission-db:5432/submission
-      - JUDGE0_URL=http://judge0-server:2358
+      - PISTON_URL=${PISTON_URL:-http://host.docker.internal:2000/api/v2}
       - TASK_SERVICE_URL=http://host.docker.internal:8000
     depends_on:
       submission-db:

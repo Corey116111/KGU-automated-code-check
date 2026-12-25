@@ -13,7 +13,10 @@ export default function TaskPage() {
   if (error) return <p role="alert">{error} <button onClick={reload}>Повторить</button></p>;
   if (!data) return <p>Загружаем задание…</p>;
   const [task,all] = data;
-  return <Workspace task={task} options={task.allowed_languages.length ? task.allowed_languages : all}/>;
+  const options = task.allowed_languages.length
+    ? all.filter(language => task.allowed_languages.some(allowed => allowed.code === language.code))
+    : all;
+  return <Workspace key={task.task_id} task={task} options={options}/>;
 }
 
 function Workspace({task:t,options}:{task:Task;options:Language[]}) {
@@ -56,6 +59,7 @@ function Workspace({task:t,options}:{task:Task;options:Language[]}) {
         <p className="muted">{t.test_count ? 'Всего тестов: '+t.test_count+' · скрытых: '+(t.test_count-t.test_cases.length) : 'Тестов пока нет. Доступен запуск со своим вводом.'}</p>
       </section>
       <section className="ide">
+        {!options.length && <p role="status">Для этой задачи пока недоступен ни один из разрешённых языков.</p>}
         <div className="row"><select aria-label="Язык" value={lang} disabled={!!busy} onChange={e => {
           choose(e.target.value);
           localStorage.setItem(prefix+'lang',e.target.value);

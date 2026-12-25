@@ -9,12 +9,7 @@ from app.core.config import settings
 from app.db.database import SessionLocal
 from app.models.submissions import SubmissionModel
 from app.models.submission_results import SubmissionResultModel
-from app.services.judge0_client import Judge0Client, _decode
-
-LANGUAGE_MAP = {
-    "python": 71, "csharp": 51, "cpp": 54, "java": 62, "c": 50,
-    "javascript": 63, "go": 60, "rust": 73, "pascal": 67, "kotlin": 78, "typescript": 74,
-}
+from app.services.piston_client import RUNTIMES, execute_code
 
 
 async def load_task(payload):
@@ -42,34 +37,60 @@ async def load_task(payload):
             raise HTTPException(403, "Задание вам не назначено")
         if max(deadlines) <= datetime.now(timezone.utc):
             raise HTTPException(403, "Срок сдачи истёк")
-    allowed = {lang["code"] for lang in task["allowed_languages"]} or LANGUAGE_MAP.keys()
-    if payload.language_code not in allowed or payload.language_code not in LANGUAGE_MAP:
+    allowed = {lang["code"] for lang in task["allowed_languages"]} or RUNTIMES.keys()
+    if payload.language_code not in allowed or payload.language_code not in RUNTIMES:
         raise HTTPException(422, "Язык недоступен для этого задания")
     task["test_cases"] = [c for c in task["test_cases"] if c["input_data"] or c["expected_output"]]
     return task
 
 
+def normalize_output(output):
+    return "\n".join(line.rstrip() for line in output.split("\n")).rstrip()
+
+
+def clean_output(output):
+    return (output or "").replace("\x00", "�")
+
+
 async def execute(payload, task, stdin, expected=None):
-    client = Judge0Client()
-    token = await client.submit(
-        source_code=payload.source_code, language_id=LANGUAGE_MAP[payload.language_code],
-        stdin=stdin, expected_output=expected, time_limit=task["time_limit"],
-        memory_limit=task["memory_limit"],
+    result = await execute_code(
+        payload.language_code, payload.source_code, stdin,
+        task["time_limit"], task["memory_limit"],
     )
-    result = await client.wait_for_result(token)
-    status = result["status"]
-    if status["id"] == 13:
-        raise RuntimeError("Judge0 Internal Error")
-    output = _decode(result.get("stdout"))
-    verdict = status["description"]
-    if expected == "" and output.strip() and status["id"] == 3:
+    compile_result = result.get("compile")
+    if compile_result and (compile_result["code"] != 0 or compile_result.get("status")):
+        if compile_result.get("status") == "XX":
+            raise RuntimeError("Piston sandbox failed during compilation")
+        return dict(
+            verdict="Compilation Error", stdout="",
+            stderr=clean_output(compile_result.get("output") or compile_result.get("message")),
+            time_ms=None, memory_kb=None,
+        )
+
+    run = result["run"]
+    status = run.get("status")
+    stdout = run.get("stdout") or ""
+    if status == "XX":
+        raise RuntimeError("Piston sandbox failed during execution")
+    if status == "TO":
+        verdict = "Time Limit Exceeded"
+    elif status in {"OL", "EL"}:
+        verdict = "Output Limit Exceeded"
+    elif status or run["code"] != 0:
+        verdict = "Runtime Error"
+    elif expected is not None and normalize_output(stdout) != normalize_output(expected):
         verdict = "Wrong Answer"
+    else:
+        verdict = "Accepted"
+
+    time = run.get("cpu_time")
+    memory = run.get("memory")
     return dict(
         verdict=verdict,
-        stdout=output,
-        stderr=_decode(result.get("compile_output") or result.get("stderr")),
-        time_ms=round(float(result["time"]) * 1000) if result.get("time") is not None else None,
-        memory_kb=result.get("memory"),
+        stdout=clean_output(stdout),
+        stderr=clean_output(run.get("stderr") or run.get("message")),
+        time_ms=round(time) if time is not None else None,
+        memory_kb=round(memory / 1024) if memory is not None else None,
     )
 
 
@@ -99,7 +120,7 @@ async def run_judge(submission_id, payload, task):
             submission.verdict = verdict
         except Exception:
             db.rollback()
-            logging.exception("Judge0 failed for %s", submission_id)
+            logging.exception("Piston failed for %s", submission_id)
             submission.status = "error"
             submission.verdict = "Проверка прервалась. Отправьте решение ещё раз."
         db.commit()
