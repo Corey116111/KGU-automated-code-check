@@ -23,7 +23,8 @@ def create_tables():
             ALTER TABLE submission_results
               ADD COLUMN IF NOT EXISTS is_public BOOLEAN NOT NULL DEFAULT FALSE,
               ADD COLUMN IF NOT EXISTS input_data TEXT,
-              ADD COLUMN IF NOT EXISTS expected_output TEXT
+              ADD COLUMN IF NOT EXISTS expected_output TEXT,
+              ADD COLUMN IF NOT EXISTS comment TEXT
         """))
         conn.execute(text("""
             UPDATE submissions SET status='error', verdict='Проверка прервана. Отправьте решение снова.'

@@ -1,4 +1,4 @@
-export type Example = { test_id?: number; input_data: string; expected_output: string; is_public: boolean };
+export type Example = { test_id?: number; input_data: string; expected_output: string; is_public: boolean; comment?: string | null };
 export type Assignment = { kind: 'student' | 'group'; target: string; deadline: string };
 export type Language = { code: string; name: string };
 export interface Task {
@@ -37,6 +37,10 @@ export interface Summary {
 }
 export interface Submission extends Summary {
   source_code: string;
-  results: (Output & Example)[];
+  results: (Output & Omit<Example, 'test_id' | 'input_data' | 'expected_output'> & {
+    test_id: number;
+    input_data: string | null;
+    expected_output: string | null;
+  })[];
 }
 export type Profile = {student: string; group: string};

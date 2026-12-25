@@ -113,6 +113,7 @@ async def run_judge(submission_id, payload, task):
                     submission_id=submission_id, test_id=case["test_id"], is_public=case["is_public"],
                     input_data=case["input_data"] if case["is_public"] else None,
                     expected_output=case["expected_output"] if case["is_public"] else None,
+                    comment=case.get("comment"),
                     **data,
                 ))
                 db.commit()

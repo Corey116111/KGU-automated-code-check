@@ -42,9 +42,10 @@ export default function Report() {
       <div className="row" aria-live="polite"><h2><Status item={sub}/></h2>
         <span>Пройдено {passed} из {sub.total ?? sub.results.length}</span></div>
       {sub.status==='error' && <p role="alert">{sub.verdict}</p>}
-      {sub.results.map((r,i) => <details className="card" key={r.test_id} open={r.verdict!=='Accepted'}>
+      {sub.results.map((r,i) => <details className="card" key={r.test_id} open={r.verdict!=='Accepted' || Boolean(r.comment)}>
         <summary>Тест {i+1} {r.is_public ? '' : '· скрытый'} · <b className={r.verdict==='Accepted'?'ok':'danger'}>{r.verdict}</b></summary>
         {r.is_public && <div className="pair"><div>Ввод<pre>{r.input_data || '—'}</pre></div><div>Ожидалось<pre>{r.expected_output || '—'}</pre></div></div>}
+        {r.comment && <div className="prose"><b>Комментарий преподавателя</b><div>{r.comment}</div></div>}
         <Console output={r} hidden={!r.is_public}/>
       </details>)}
       <details className="card"><summary>Исходный код · {sub.language_code}</summary><pre>{sub.source_code}</pre></details>

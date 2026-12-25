@@ -37,6 +37,7 @@ class Result(BaseModel):
     is_public: bool
     input_data: str | None
     expected_output: str | None
+    comment: str | None = None
     stdout: str | None
     stderr: str | None
 

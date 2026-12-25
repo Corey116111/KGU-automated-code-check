@@ -133,6 +133,8 @@ def edit_task(task_id: str, payload: TaskUpdate, db: Session = Depends(get_db)):
             if case is None:
                 raise HTTPException(409, "Список тестов изменился. Обновите страницу.")
             for key, value in draft.model_dump(exclude={"test_id"}).items():
+                if key == "comment" and key not in draft.model_fields_set:
+                    continue
                 setattr(case, key, value)
             updated.append(case)
         task.test_cases = updated
@@ -197,8 +199,9 @@ def add_test(task_id: str, payload: NewTest, db: Session = Depends(get_db)):
 def edit_test(task_id: str, test_id: int, payload: TestCaseUpdate, db: Session = Depends(get_db)):
     find_task(db, task_id, lock=True)
     case = find_case(db, task_id, test_id)
-    for key, value in payload.model_dump(exclude_none=True).items():
-        setattr(case, key, value)
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        if value is not None or key == "comment":
+            setattr(case, key, value)
     if not (case.input_data or case.expected_output):
         raise HTTPException(422, "Заполните входные данные или ожидаемый ответ")
     db.commit()

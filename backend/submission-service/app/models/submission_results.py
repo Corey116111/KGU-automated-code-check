@@ -11,6 +11,7 @@ class SubmissionResultModel(Base):
     is_public = Column(Boolean, nullable=False, default=False)
     input_data = Column(Text)
     expected_output = Column(Text)
+    comment = Column(Text)
     verdict = Column(String, nullable=False)  
     time_ms = Column(Integer, nullable=True)
     memory_kb = Column(Integer, nullable=True)

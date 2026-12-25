@@ -82,6 +82,12 @@ function Editor({all,original}:{all:Language[];original?:Task}) {
               <label>Входные данные<textarea rows={4} spellCheck={false} value={c.input_data} onChange={e => changeCase(i,{input_data:e.target.value})}/></label>
               <label>Ожидаемый ответ<textarea rows={4} spellCheck={false} value={c.expected_output} onChange={e => changeCase(i,{expected_output:e.target.value})}/></label>
             </div>
+            <label>
+              Комментарий для студента
+              <textarea rows={2} maxLength={2000} value={c.comment ?? ''}
+                onChange={e => changeCase(i,{comment:e.target.value})}/>
+              <span className="muted">Комментарий виден в отчёте даже у скрытого теста.</span>
+            </label>
             {c.test_id && !c.input_data && !c.expected_output && <span className="muted">Пустой тест пропускается. Заполните или удалите его.</span>}
           </div>)}
         </div>
