@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from sqlalchemy import text
 from app.db.database import Base, engine
-from app.models import submissions, submission_results
+from app.models import submissions, submission_results, submission_runs
 from app.api.submissions import router as submissions_router
 
 app = FastAPI(title="Submission Service", version="1.0.0")
@@ -30,6 +30,7 @@ def create_tables():
             UPDATE submissions SET status='error', verdict='Проверка прервана. Отправьте решение снова.'
             WHERE status IN ('pending', 'running')
         """))
+        conn.execute(text("UPDATE submission_runs SET status='interrupted' WHERE status='running'"))
 
 
 @app.get("/health")

@@ -57,6 +57,7 @@ services:
       <<: *piston-client
       DATABASE_URL: postgresql://sub:sub@submission-db:5432/submission
       TASK_SERVICE_URL: http://task-service:8000
+      INTEGRITY_TOKEN: "${INTEGRITY_TOKEN:-}"
     depends_on:
       submission-db:
         condition: service_healthy

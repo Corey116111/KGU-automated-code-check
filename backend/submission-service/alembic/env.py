@@ -9,6 +9,7 @@ from app.core.config import settings
 from app.db.database import Base
 from app.models.submissions import SubmissionModel
 from app.models.submission_results import SubmissionResultModel
+from app.models.submission_runs import SubmissionRunModel
 
 config = context.config
 

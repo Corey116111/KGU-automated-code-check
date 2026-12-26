@@ -25,6 +25,38 @@ class Run(SubmissionBase):
     stdin: str = Field(default="", max_length=100000)
 
 
+class IntegrityRun(BaseModel):
+    run_id: str
+    language_code: str
+    source_code: str
+    started_at: datetime
+    finished_at: datetime | None
+    duration_ms: int | None
+    time_ms: int | None
+    matches_public_input: bool
+    status: Literal["running", "done", "error", "interrupted"]
+    verdict: str | None
+
+    model_config = {"from_attributes": True}
+
+
+class IntegritySummary(BaseModel):
+    submission_id: str
+    student_id: str
+    task_id: str
+    submitted_at: datetime
+    language_code: str
+    submitted_source_code: str
+    first_run_at: datetime | None
+    elapsed_seconds: float | None = Field(
+        description="Интервал от первого связанного запуска до отправки, включая паузы.",
+    )
+    run_count: int
+    custom_input_run_count: int
+    code_version_count: int
+    runs: list[IntegrityRun]
+
+
 class Appeal(BaseModel):
     comment: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=2000)]
 

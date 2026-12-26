@@ -1,3 +1,4 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings
 
 class Settings(BaseSettings):
@@ -5,6 +6,7 @@ class Settings(BaseSettings):
     piston_url: str = "http://localhost:2000/api/v2"
     task_service_url: str = "http://localhost:8000"
     piston_timeout: float = 90
+    integrity_token: SecretStr | None = None
 
     class Config:
         env_file = ".env"
