@@ -83,6 +83,7 @@ class Context(Profile):
     disciplines: list[DisciplineView]
     directory: Directory | None = None
     instructors: dict[str, list[str]] = {}
+    instructor_names: dict[str, str] = {}
 
 
 def save(db, entity, conflict="Логин или название группы уже заняты либо группа недоступна"):
@@ -260,9 +261,14 @@ def recipients(db: Db, teacher: User = Depends(require_teacher), discipline_id: 
 def access_context(db: Db, user: User = Depends(current_user)):
     directory = recipients(db, user) if user.role == "teacher" else None
     instructors = {}
+    names = {}
     if user.role == "student":
-        for link in db.scalars(select(Teaching).where(Teaching.group_id == user.group_id)):
-            instructors.setdefault(link.discipline_id, []).append(link.teacher_id)
+        links = (select(Teaching.discipline_id, Teaching.teacher_id, User.full_name)
+                 .join(User, Teaching.teacher_id == User.user_id)
+                 .where(Teaching.group_id == user.group_id).order_by(User.full_name, Teaching.teacher_id))
+        for discipline, teacher, name in db.execute(links):
+            instructors.setdefault(discipline, []).append(teacher)
+            names[teacher] = name
     return Context(**Profile.model_validate(user).model_dump(), directory=directory,
-                   instructors=instructors,
+                   instructors=instructors, instructor_names=names,
                    disciplines=directory.disciplines if directory else disciplines(db, user))

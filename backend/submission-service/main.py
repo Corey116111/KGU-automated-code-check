@@ -3,8 +3,10 @@ from sqlalchemy import text
 from app.db.database import Base, engine
 from app.models import submissions, submission_results, submission_runs
 from app.api.submissions import router as submissions_router
+from app.api.journal import router as journal_router
 
 app = FastAPI(title="Submission Service", version="1.0.0")
+app.include_router(journal_router, prefix="/api/submissions/journal", tags=["Журнал"])
 app.include_router(submissions_router, prefix="/api/submissions", tags=["Submissions"])
 
 
@@ -12,6 +14,7 @@ app.include_router(submissions_router, prefix="/api/submissions", tags=["Submiss
 def create_tables():
     Base.metadata.create_all(bind=engine)
     with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE journal_marks ADD COLUMN IF NOT EXISTS comment TEXT"))
         conn.execute(text("""
             ALTER TABLE submissions
               ADD COLUMN IF NOT EXISTS group_id VARCHAR NOT NULL DEFAULT '23-ИСбо-1',

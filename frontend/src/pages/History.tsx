@@ -3,6 +3,7 @@ import { ChevronRight, History } from 'lucide-react';
 import { date, directory, history, useData } from '../api/client';
 import type { Summary } from '../types';
 import { useProfile } from '../store/useStore';
+import { studentPath } from './groupLinks';
 
 export function Status({item}:{item:Summary}) {
   if (item.status === 'pending') return <span>В очереди</span>;
@@ -38,7 +39,9 @@ export default function HistoryPage() {
   }
   return <>
     <div className="row heading"><h1><span className="tile large"><History/></span>{teacher ? 'Решения студентов' : 'Мои решения'}</h1>
-      {id && <Link className="btn" to="/history">Все задания</Link>}
+      {group && student && labels.has(student) ?
+        <Link className="btn" to={studentPath(group,student,subject)}>Профиль студента</Link> :
+        id && <Link className="btn" to="/history">Все задания</Link>}
       <button onClick={reload}>Обновить</button>
     </div>
     {teacher && people && <div className="tools">

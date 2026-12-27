@@ -137,12 +137,125 @@ def test_roles():
         assert not request("GET", submissions+"?student_id=u1", 200, other_teacher).json()
         request("GET", report, 404, other_teacher)
         request("GET", report+"/integrity", 404, other_teacher)
+        journal = submissions + "/journal"
+        mine = journal + "/me"
+
+        def my_courses(token=student):
+            response = request("GET", mine, 200, token)
+            assert response.headers["cache-control"] == "no-store"
+            return {(c["discipline_id"], c["teacher_id"]): c for c in response.json()}
+
+        def my_course():
+            return my_courses()["programming", "t1"]
+
+        request("GET", mine, 401)
+        request("GET", mine, 403, teacher)
+        request("GET", mine, 403, admin)
+        request("GET", bank + "/journal/me", 403, teacher)
+        assert my_courses()[subject, teacher2["user_id"]]["teacher"] == "Teacher 2"
+        assert my_courses()[subject, teacher2["user_id"]]["threshold"] is None
+        assert my_courses()[subject, teacher2["user_id"]]["eligible"] is None
+
+        def book(method="GET", path="", body=None, token=teacher, status=200, **filters):
+            params = dict(group_id="23-ИСбо-1", discipline_id="programming")
+            params.update(filters)
+            url = str(httpx.URL(journal + path, params=params))
+            return request(method, url, status, token, body)
+
+        book(token=student, status=403)
+        book(token=admin, status=403)
+        book(token=other_teacher, status=403)
+        book(discipline_id=subject, status=403)
+        page = book().json()
+        tid = task["task_id"]
+        if not page["revision"]:
+            assert page["rows"][0]["eligible"] is None
+        rules = dict(mode="credit", accept_solutions=True, threshold=1,
+                     limits={tid:1}, revision=page["revision"])
+        book("PUT", "/rules", dict(rules, threshold=2), status=422)
+        book("PUT", "/rules", rules, status=204)
+        book("PUT", "/rules", rules, status=409)
+        page = book().json()
+        assert page["rows"][0]["eligible"] and page["rows"][0]["total"] == 1
+        own = my_course()
+        assert own["eligible"] and own["total"] == own["maximum"] == 1
+        def grade_for(course):
+            return next(g for g in course["grades"] if g["task_id"] == tid)
+
+        assert "rows" not in own and grade_for(own)["cell"] == page["rows"][0]["cells"][tid]
+        mark = dict(task_id=tid, student_id="u1", value=0, revision=page["revision"], comment="Нужна доработка")
+        book("PUT", "/mark", dict(mark, student_id=created["user_id"]), status=404)
+        book("PUT", "/mark", mark, status=204)
+        assert not book().json()["rows"][0]["eligible"]
+        own = my_course()
+        assert not own["eligible"] and grade_for(own)["cell"]["value"] == 0
+        assert grade_for(own)["cell"]["manual"]
+        assert grade_for(own)["cell"]["comment"] == "Нужна доработка"
+        points = dict(rules, mode="points", threshold=7, limits={tid:10}, accept_solutions=False,
+                      revision=book().json()["revision"])
+        book("PUT", "/rules", points, status=204)
+        page = book().json()
+        assert page["rows"][0]["cells"][tid]["value"] is None
+        assert grade_for(my_course())["cell"]["value"] is None
+        assert grade_for(my_course())["cell"]["comment"] is None
+        mark.update(revision=page["revision"], value=7, comment="  Ошибка в цикле  ")
+        book("PUT", "/mark", dict(mark, comment="x"*2001), status=422)
+        book("PUT", "/mark", dict(mark, value=11), status=422)
+        book("PUT", "/mark", mark, status=204)
+        page = book().json()
+        assert page["rows"][0]["eligible"] and page["rows"][0]["total"] == 7
+        own = my_course()
+        assert own["eligible"] and own["total"] == own["threshold"] == 7 and own["maximum"] == 10
+        assert grade_for(own)["limit"] == 10 and grade_for(own)["cell"]["value"] == 7
+        assert grade_for(own)["cell"]["comment"] == "Ошибка в цикле"
+        for comment in ["  ", "−3 балла\nНе учтён пустой массив"]:
+            book("PUT", "/mark", dict(mark, revision=page["revision"], comment=comment), status=204)
+            page = book().json()
+            assert page["rows"][0]["cells"][tid]["comment"] == (comment.strip() or None)
+            assert grade_for(my_course())["cell"]["comment"] == (comment.strip() or None)
+            assert my_course()["total"] == 7
+        # A classmate must not see u1's individual assignment, even by supplying its owner.
+        request("PATCH", target, 200, admin, {"group_id":"23-ИСбо-1"})
+        classmate = request("GET", mine + "?student_id=u1", 200, other).json()
+        assert all(g["task_id"] != tid for c in classmate for g in c["grades"])
+        assert all(c["total"] == 0 for c in classmate)
+        assert "пустой массив" not in str(classmate)
+        request("PATCH", target, 200, admin, {"group_id":group["group_id"]})
+        foreign = request("GET", mine + "?student_id=u1&group_id=23-ИСбо-1", 200, other).json()
+        assert all(c["threshold"] is None and c["total"] == 0 for c in foreign)
+        assert all(g["cell"] is None or not g["cell"]["attempts"] for c in foreign for g in c["grades"])
+        book("PUT", "/rules", dict(points, revision=page["revision"], limits={tid:5}, threshold=5), status=409)
+        assert book(group_id=group["group_id"]).json()["threshold"] is None
+        shared = request("POST", links, 201, admin,
+                         dict(alt, discipline_id="programming")).json()
+        assert book(token=other_teacher).json()["rows"][0]["cells"] == {}
+        book("PUT", "/rules", dict(rules, revision=0), token=other_teacher, status=404)
+        book("PUT", "/mark", mark, token=other_teacher, status=404)
+        other_task = request("POST", bank, 200, other_teacher, draft).json()["task_id"]
+        book("PUT", "/rules", dict(rules, revision=0, limits={other_task:1}),
+             token=other_teacher, status=204)
+        book("PUT", "/mark", dict(mark, revision=1, task_id=other_task, value=1),
+             token=other_teacher, status=204)
+        separate = book(token=other_teacher).json()
+        assert separate["mode"] == "credit" and separate["rows"][0]["total"] == 1
+        courses = my_courses()
+        assert courses["programming", "t1"]["total"] == 7
+        assert courses["programming", teacher2["user_id"]]["total"] == 1
+        assert book().json() == page
+        request("DELETE", links + "/" + shared["id"], 204, admin)
+        assert ("programming", teacher2["user_id"]) not in my_courses()
+        book("PUT", "/mark", dict(mark, revision=page["revision"], value=None), status=204)
+        assert grade_for(my_course())["cell"]["comment"] is None
+        assert book().json()["rows"][0]["total"] == 0
         # Revocation must apply to the existing session even if t1 still teaches programming elsewhere.
         original = dict(link, group_id="23-ИСбо-1")
         original_id = next(row["id"] for row in request("GET", links, 200, admin).json()
                            if all(row[k] == v for k, v in original.items()))
         request("DELETE", links + "/" + original_id, 204, admin)
         try:
+            book(status=403)
+            assert ("programming", "t1") not in my_courses()
+            book("PUT", "/mark", mark, status=403)
             assert not request("GET", submissions + "?student_id=u1", 200, teacher).json()
             request("GET", report, 404, teacher)
             request("GET", report + "/integrity", 404, teacher)
@@ -152,6 +265,8 @@ def test_roles():
         finally:
             request("POST", links, 201, admin, original)
         request("PATCH", users+"/u1", 200, admin, {"group_id":group["group_id"]})
+        assert my_course()["threshold"] is None and my_course()["total"] == 0
+        assert not book().json()["rows"]
         request("GET", report, 404, teacher)
         request("GET", report+"/integrity", 404, teacher)
         request("GET", report, 200, student)

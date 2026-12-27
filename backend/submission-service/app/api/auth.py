@@ -14,7 +14,10 @@ class Profile(BaseModel):
     group: str | None
     group_id: str | None
     instructors: dict[str, list[str]]
+    instructor_names: dict[str, str] = Field(default_factory=dict)
+    subjects: dict[str, str] = Field(default_factory=dict)
     students: dict[str, str] = Field(default_factory=dict)
+    student_names: dict[str, str] = Field(default_factory=dict)
     groups: dict[str, set[str]] = Field(default_factory=dict)
 
 
@@ -30,10 +33,14 @@ async def current_user(kgu_session: str | None = Cookie(default=None)) -> Profil
             data = response.json()
             if data.get("role") == "admin":
                 raise HTTPException(403, "Администратор управляет пользователями и группами")
-            profile = Profile.model_validate(data)
+            profile = Profile(**data, subjects={d["discipline_id"]: d["name"] for d in data["disciplines"]})
             if profile.role == "teacher":
                 directory = data["directory"]
                 profile.students = {s["user_id"]: s["group_id"] for s in directory["students"]}
+                profile.student_names = {
+                    s["user_id"]: s["full_name"] if s["full_name"] == s["username"]
+                    else f'{s["full_name"]} ({s["username"]})' for s in directory["students"]
+                }
                 for link in directory["teaching"]:
                     profile.groups.setdefault(link["discipline_id"], set()).add(link["group_id"])
             return profile
