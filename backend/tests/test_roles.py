@@ -1,6 +1,7 @@
 """Integration test. Run only against disposable databases with Piston available."""
 import os
 import time
+from uuid import uuid4
 from datetime import datetime, timedelta, timezone
 
 import httpx
@@ -8,11 +9,12 @@ import pytest
 
 
 @pytest.mark.skipif(
-    not (os.getenv("TEST_TASK_URL") and os.getenv("TEST_SUBMISSION_URL")),
+    not all(os.getenv(name) for name in ("TEST_TASK_URL","TEST_SUBMISSION_URL","TEST_USER_URL")),
     reason="Requires disposable task and submission services",
 )
 def test_roles():
     tasks = os.environ["TEST_TASK_URL"] + "/api"
+    accounts = os.environ["TEST_USER_URL"] + "/api"
     submissions = os.environ["TEST_SUBMISSION_URL"] + "/api/submissions"
     with httpx.Client(timeout=40) as client:
         def request(method, url, status, token="", body=None):
@@ -22,7 +24,7 @@ def test_roles():
             return response
 
         def login(role):
-            response = request("POST", tasks + "/auth/login", 200, body={
+            response = request("POST", accounts + "/auth/login", 200, body={
                 "username": role, "password": role + "123",
             })
             assert response.json()["role"] == role
@@ -32,15 +34,64 @@ def test_roles():
         bank = tasks + "/tasks"
         request("GET", bank, 401)
         request("GET", submissions, 401)
-        request("POST", tasks + "/auth/login", 401, body={"username":"teacher", "password":"wrong"})
+        request("POST", tasks + "/auth/login", 404, body={})
+        request("POST", accounts + "/auth/login", 401, body={"username":"teacher", "password":"wrong"})
         teacher, student = login("teacher"), login("student")
-        assert request("GET", tasks + "/auth/me", 200, student).json()["user_id"] == "u1"
+        assert request("GET", accounts + "/auth/me", 200, student).json()["user_id"] == "u1"
+        admin = login("admin")
+        groups, users = accounts + "/groups", accounts + "/users"
+        request("GET", bank, 403, admin)
+        request("GET", submissions, 403, admin)
+        request("GET", users, 403, student)
+        request("GET", accounts + "/directory", 403, student)
+        request("POST", groups, 403, teacher, {"name":"forbidden"})
+        request("PATCH", users + "/a1", 409, admin, {"active":False})
+        label = uuid4().hex[:10]
+        group = request("POST", groups, 201, admin, {"name":label}).json()
+        group_url = groups + "/" + group["group_id"]
+        request("POST", groups, 409, admin, {"name":label})
+        credentials = {"username":label, "password":"testpass"}
+        create = dict(credentials, role="student", full_name="Test", group_id=group["group_id"])
+        request("POST", users, 422, admin, dict(create, role="teacher"))
+        created = request("POST", users, 201, admin, create).json()
+        assert "password_hash" not in created and created["group"] == label
+        other = request("POST", accounts + "/auth/login", 200, body=credentials).cookies["kgu_session"]
+        target = users + "/" + created["user_id"]
+        request("POST", users, 409, admin, create)
+        request("DELETE", group_url, 409, admin)
+        request("PATCH", target, 403, teacher, {"role":"admin"})
+        assert len(request("GET", users+"?group_id="+group["group_id"], 200, admin).json()) == 1
+        links = accounts + "/teacher-groups"
+        subjects = accounts + "/disciplines"
+        directory = accounts + "/directory"
+        request("POST", subjects, 403, teacher, {"name":label})
+        subject = request("POST", subjects, 201, admin, {"name":label}).json()["discipline_id"]
+        request("PATCH", subjects+"/"+subject, 200, admin, {"name":label+"-course"})
+        second = dict(username=label+"t", password="teacher-pass")
+        teacher2 = request("POST", users, 201, admin, dict(second, role="teacher", full_name="Teacher 2")).json()
+        other_teacher = request("POST", accounts + "/auth/login", 200, body=second).cookies["kgu_session"]
+        assert not request("GET", directory, 200, other_teacher).json()["groups"]
+        assert not request("GET", submissions, 200, other_teacher).json()
+        link = dict(teacher_id="t1",group_id=group["group_id"],discipline_id="programming")
+        request("POST", links, 403, teacher, link)
+        request("POST", links, 422, admin, dict(link,teacher_id="u1"))
+        alt = dict(link,teacher_id=teacher2["user_id"],group_id="23-ИСбо-1",discipline_id=subject)
+        request("POST", links, 201, admin, alt)
+        request("POST", links, 409, admin, alt)
+        request("POST", links, 201, admin, dict(link,discipline_id=subject))
+        scoped = request("GET", directory+"?discipline_id=programming", 200, teacher).json()
+        assert {g["group_id"] for g in scoped["groups"]} == {"23-ИСбо-1"}
+        assert created["user_id"] not in {s["user_id"] for s in scoped["students"]}
         draft = dict(title="Echo", description="Echo", topic="IO", difficulty="Easy",
                      test_cases=[dict(input_data="1", expected_output="1", is_public=True),
                                  dict(input_data="2", expected_output="2", is_public=False)])
         request("POST", bank, 403, student, draft)
+        request("POST", bank, 403, other_teacher, draft)
+        request("POST", bank, 200, other_teacher, dict(draft,discipline_id=subject))
         task = request("POST", bank, 200, teacher, draft).json()
         url = bank + "/" + task["task_id"]
+        request("GET", url, 403, other_teacher)
+        request("PATCH", url+"/edit", 404, other_teacher, {"title":"Forbidden"})
         request("PATCH", url + "/edit", 403, student, {"title": "Changed"})
         request("DELETE", url, 403, student)
         request("GET", url + "/judge", 403, student)
@@ -54,7 +105,17 @@ def test_roles():
         request("POST", submissions, 403, teacher, payload)
         request("POST", submissions, 422, student, dict(payload, student_id="another"))
         due = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
-        request("POST", url + "/assignments", 200, teacher, dict(kind="student", target="u2", deadline=due))
+        request("POST", url + "/assignments", 404, teacher, dict(kind="student", target="missing", deadline=due))
+        request("POST", url + "/assignments", 404, teacher, dict(kind="student", target=created["user_id"], deadline=due))
+        request("POST", url + "/assignments", 404, teacher, dict(kind="group", target=group["group_id"], deadline=due))
+        binding = request("POST", links, 201, admin, link).json()
+        request("POST", url + "/assignments", 200, teacher, dict(kind="group", target=group["group_id"], deadline=due))
+        request("PATCH", group_url, 200, admin, {"name":label+"-renamed"})
+        request("GET", url, 200, other)
+        request("POST", submissions+"/run", 200, other, dict(payload, stdin="99"))
+        request("PATCH", target, 200, admin, {"group_id":None})
+        request("GET", url, 403, other)
+        request("POST", submissions+"/run", 403, other, dict(payload, stdin="99"))
         request("GET", url + "?student=u2", 403, student)
         request("GET", cases, 403, student)
         request("POST", submissions, 403, student, payload)
@@ -73,10 +134,51 @@ def test_roles():
         assert request("GET", report, 200, teacher).json()["student_id"] == "u1"
         request("GET", report + "/integrity", 403, student)
         assert request("GET", report + "/integrity", 200, teacher).json()["run_count"] == 1
+        assert not request("GET", submissions+"?student_id=u1", 200, other_teacher).json()
+        request("GET", report, 404, other_teacher)
+        request("GET", report+"/integrity", 404, other_teacher)
+        # Revocation must apply to the existing session even if t1 still teaches programming elsewhere.
+        original = dict(link, group_id="23-ИСбо-1")
+        original_id = next(row["id"] for row in request("GET", links, 200, admin).json()
+                           if all(row[k] == v for k, v in original.items()))
+        request("DELETE", links + "/" + original_id, 204, admin)
+        try:
+            assert not request("GET", submissions + "?student_id=u1", 200, teacher).json()
+            request("GET", report, 404, teacher)
+            request("GET", report + "/integrity", 404, teacher)
+            roster = request("GET", directory, 200, teacher).json()
+            assert "u1" not in {s["user_id"] for s in roster["students"]}
+            request("GET", url, 403, student)
+        finally:
+            request("POST", links, 201, admin, original)
+        request("PATCH", users+"/u1", 200, admin, {"group_id":group["group_id"]})
+        request("GET", report, 404, teacher)
+        request("GET", report+"/integrity", 404, teacher)
+        request("GET", report, 200, student)
+        request("PATCH", users+"/u1", 200, admin, {"group_id":"23-ИСбо-1"})
+        request("GET", report, 200, teacher)
         request("POST", report + "/appeal", 403, teacher, {"comment":"test"})
         request("POST", report + "/appeal", 200, student, {"comment":"test"})
-        request("POST", tasks + "/auth/logout", 204, student)
+        request("GET", report, 404, other)
+        assert request("GET", submissions+"?student_id=u1", 200, other).json() == []
+        request("PATCH", target, 200, admin, {"active":False})
+        request("GET", submissions, 401, other)
+        request("POST", accounts + "/auth/login", 401, body=credentials)
+        request("PATCH", target, 200, admin, {"active":True, "password":"updated123"})
+        request("POST", accounts + "/auth/login", 401, body=credentials)
+        new = request("POST", accounts + "/auth/login", 200, body=dict(credentials,password="updated123"))
+        request("PATCH", target, 200, admin, {"role":"teacher"})
+        request("GET", bank, 401, new.cookies["kgu_session"])
+        request("DELETE", group_url, 409, admin)
+        request("DELETE", links+"/"+binding["id"], 204, admin)
+        for row in request("GET", links, 200, admin).json():
+            if row["group_id"] == group["group_id"]:
+                request("DELETE", links+"/"+row["id"], 204, admin)
+        assert group["group_id"] not in [g["group_id"] for g in request("GET", directory, 200, teacher).json()["groups"]]
+        request("DELETE", group_url, 204, admin)
+        request("POST", accounts + "/auth/logout", 204, admin)
+        request("POST", accounts + "/auth/logout", 204, student)
         request("GET", report, 401, student)
         request("GET", bank, 401, student)
-        request("POST", tasks + "/auth/logout", 204, teacher)
+        request("POST", accounts + "/auth/logout", 204, teacher)
         request("GET", report + "/integrity", 401, teacher)

@@ -76,6 +76,9 @@ class Result(BaseModel):
 
 
 class Summary(BaseModel):
+    group_id: str
+    discipline_id: str
+    teacher_id: str
     submission_id: str
     task_id: str
     task_title: str | None

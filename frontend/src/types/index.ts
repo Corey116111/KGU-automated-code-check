@@ -3,6 +3,9 @@ export type Assignment = { kind: 'student' | 'group'; target: string; deadline: 
 export type Language = { code: string; name: string };
 export interface Task {
   task_id: string;
+  teacher_id: string;
+  discipline_id: string;
+  discipline_name: string;
   title: string;
   topic: string;
   difficulty: string;
@@ -15,7 +18,7 @@ export interface Task {
   allowed_languages: Language[];
   assignments: Assignment[];
 }
-export type Draft = Omit<Task, 'task_id' | 'test_count' | 'allowed_languages' | 'assignments'> & {language_codes: string[]};
+export type Draft = Omit<Task, 'task_id' | 'teacher_id' | 'discipline_name' | 'test_count' | 'allowed_languages' | 'assignments'> & {language_codes: string[]};
 export interface Output {
   verdict: string;
   time_ms: number | null;
@@ -24,6 +27,9 @@ export interface Output {
   stderr: string | null;
 }
 export interface Summary {
+  group_id: string;
+  discipline_id: string;
+  teacher_id: string;
   submission_id: string;
   student_id: string;
   task_id: string;
@@ -43,6 +49,17 @@ export interface Submission extends Summary {
     expected_output: string | null;
   })[];
 }
-export type Profile = {user_id: string; username: string} & (
-  {role: 'student'; group: string} | {role: 'teacher'; group: null}
-);
+export type Role = 'student' | 'teacher' | 'admin';
+export type Profile = {
+  user_id: string; username: string; full_name: string; role: Role;
+  group_id: string | null; group: string | null; active: boolean;
+};
+export type StudyGroup = {group_id: string; name: string};
+export type Discipline = {discipline_id:string; name:string};
+export type Teaching = {id:string; teacher_id:string; group_id:string; discipline_id:string};
+export type Directory = {
+  disciplines: Discipline[];
+  teaching: Teaching[];
+  groups: StudyGroup[];
+  students: Pick<Profile,'user_id'|'username'|'full_name'|'group_id'>[];
+};

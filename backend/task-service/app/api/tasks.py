@@ -5,8 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.auth import current_user, require_judge, require_teacher
-from app.models.auth import User
+from app.api.auth import Profile, current_user, require_judge, require_teacher
 from app.models.language import LanguageModel
 from app.models.tasks import AssignmentModel, TaskModel
 from app.models.tests import TestCaseModel
@@ -27,9 +26,6 @@ def seed_languages(db):
     db.execute(insert(LanguageModel).values(values).on_conflict_do_nothing(index_elements=["code"]))
 
 
-teacher = [Depends(require_teacher)]
-
-
 def find_task(db, task_id, lock=False):
     query = db.query(TaskModel).filter_by(task_id=task_id)
     task = (query.with_for_update() if lock else query).first()
@@ -38,18 +34,38 @@ def find_task(db, task_id, lock=False):
     return task
 
 
+def own_task(task_id: str, user: Profile = Depends(require_teacher), db: Session = Depends(get_db)):
+    task = find_task(db, task_id, lock=True)
+    if task.teacher_id != user.user_id or task.discipline_id not in user.subjects:
+        raise HTTPException(404, "Задание не найдено")
+    return task
+
+
+def check_subject(user, discipline_id):
+    if discipline_id not in user.subjects:
+        raise HTTPException(403, "У вас нет закрепления по выбранной дисциплине")
+
+
 def languages(db, codes):
     if not set(codes).issubset(LANGUAGES):
         raise HTTPException(422, "Выбран неподдерживаемый язык")
     return db.query(LanguageModel).filter(LanguageModel.code.in_(codes)).all()
 
 
-def student_view(task, student, group):
-    if task.archived:
+def task_view(task, user):
+    if task.discipline_id not in user.subjects:
         return None
     view = Task.model_validate(task)
+    view.discipline_name = user.subjects[task.discipline_id]
+    if user.role == "teacher":
+        if task.teacher_id != user.user_id:
+            return None
+        view.assignments = [a for a in view.assignments if user.allows(task.discipline_id, a)]
+        return view
+    if task.archived or task.teacher_id not in user.instructors.get(task.discipline_id, []):
+        return None
     view.assignments = [a for a in view.assignments if
-                        a.target == (student if a.kind == "student" else group)]
+                        a.target == (user.user_id if a.kind == "student" else user.group_id)]
     if task.assignments and not view.assignments:
         return None
     view.test_cases = [c for c in view.test_cases if c.is_public and (c.input_data or c.expected_output)]
@@ -62,22 +78,21 @@ def get_languages(db: Session = Depends(get_db)):
 
 
 @router.get("", response_model=list[Task])
-def list_tasks(user: User = Depends(current_user), db: Session = Depends(get_db)):
-    tasks = db.query(TaskModel).options(
+def list_tasks(user: Profile = Depends(current_user), db: Session = Depends(get_db)):
+    query = db.query(TaskModel).filter(TaskModel.discipline_id.in_(user.subjects.keys()))
+    if user.role == "teacher":
+        query = query.filter_by(teacher_id=user.user_id)
+    tasks = query.options(
         selectinload(TaskModel.test_cases), selectinload(TaskModel.allowed_languages),
         selectinload(TaskModel.assignments)
     ).order_by(TaskModel.title).all()
-    if user.role == "teacher":
-        return tasks
-    return [view for t in tasks if (view := student_view(t, user.user_id, user.group))]
+    return [view for t in tasks if (view := task_view(t, user))]
 
 
 @router.get("/{task_id}", response_model=Task)
-def get_task(task_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
+def get_task(task_id: str, user: Profile = Depends(current_user), db: Session = Depends(get_db)):
     task = find_task(db, task_id)
-    if user.role == "teacher":
-        return task
-    view = student_view(task, user.user_id, user.group)
+    view = task_view(task, user)
     if view is None:
         raise HTTPException(403, "Задание недоступно")
     return view
@@ -89,38 +104,48 @@ def judge_task(task_id: str, db: Session = Depends(get_db)):
     return find_task(db, task_id)
 
 
-def create(db, payload):
-    task = TaskModel(task_id=str(uuid4()), **payload.model_dump(exclude={"test_cases", "language_codes"}))
+def create(db, payload, user):
+    check_subject(user, payload.discipline_id)
+    task = TaskModel(task_id=str(uuid4()), teacher_id=user.user_id,
+                     **payload.model_dump(exclude={"test_cases", "language_codes"}))
     task.allowed_languages = languages(db, payload.language_codes)
     task.test_cases = [TestCaseModel(**item.model_dump()) for item in payload.test_cases]
     db.add(task)
     return task
 
 
-@router.post("", response_model=Task, dependencies=teacher)
-def create_task(payload: TaskCreate, db: Session = Depends(get_db)):
-    task = create(db, payload)
+@router.post("", response_model=Task)
+def create_task(payload: TaskCreate, user: Profile = Depends(require_teacher), db: Session = Depends(get_db)):
+    task = create(db, payload, user)
     db.commit()
-    return task
+    return task_view(task, user)
 
 
-@router.post("/import", dependencies=teacher)
-def import_tasks(items: list[TaskCreate], copies: bool = False, db: Session = Depends(get_db)):
-    existing = {name.casefold() for name, in db.query(TaskModel.title)}
+@router.post("/import")
+def import_tasks(items: list[TaskCreate], copies: bool = False, user: Profile = Depends(require_teacher),
+                 db: Session = Depends(get_db)):
+    existing = {(subject, name.casefold()) for subject, name in
+                db.query(TaskModel.discipline_id, TaskModel.title).filter_by(teacher_id=user.user_id)}
     count = 0
     for item in items:
-        if not copies and item.title.casefold() in existing:
+        check_subject(user, item.discipline_id)
+        key = (item.discipline_id, item.title.casefold())
+        if not copies and key in existing:
             continue
-        create(db, item)
-        existing.add(item.title.casefold())
+        create(db, item, user)
+        existing.add(key)
         count += 1
     db.commit()
     return {"created": count, "skipped": len(items) - count}
 
 
-@router.patch("/{task_id}/edit", response_model=Task, dependencies=teacher)
-def edit_task(task_id: str, payload: TaskUpdate, db: Session = Depends(get_db)):
-    task = find_task(db, task_id, lock=True)
+@router.patch("/{task_id}/edit", response_model=Task)
+def edit_task(payload: TaskUpdate, task=Depends(own_task), user: Profile = Depends(require_teacher),
+              db: Session = Depends(get_db)):
+    if payload.discipline_id and payload.discipline_id != task.discipline_id:
+        check_subject(user, payload.discipline_id)
+        if task.assignments:
+            raise HTTPException(409, "Нельзя менять дисциплину у назначенного задания")
     for key, value in payload.model_dump(exclude_unset=True, exclude={"test_cases", "language_codes"}).items():
         setattr(task, key, value)
     if payload.language_codes is not None:
@@ -139,12 +164,14 @@ def edit_task(task_id: str, payload: TaskUpdate, db: Session = Depends(get_db)):
             updated.append(case)
         task.test_cases = updated
     db.commit()
-    return task
+    return task_view(task, user)
 
 
-@router.post("/{task_id}/assignments", response_model=Task, dependencies=teacher)
-def assign(task_id: str, payload: Assignment, db: Session = Depends(get_db)):
-    task = find_task(db, task_id, lock=True)
+@router.post("/{task_id}/assignments", response_model=Task)
+def assign(task_id: str, payload: Assignment, task=Depends(own_task),
+           user: Profile = Depends(require_teacher), db: Session = Depends(get_db)):
+    if not user.allows(task.discipline_id, payload):
+        raise HTTPException(404, "Получатель недоступен по этой дисциплине")
     if task.archived or not task.test_count:
         raise HTTPException(409, "Для назначения нужно активное задание с тестами")
     if payload.deadline <= datetime.now(timezone.utc):
@@ -153,12 +180,11 @@ def assign(task_id: str, payload: Assignment, db: Session = Depends(get_db)):
                .on_conflict_do_update(index_elements=["task_id", "kind", "target"],
                                       set_={"deadline": payload.deadline}))
     db.commit()
-    return task
+    return task_view(task, user)
 
 
-@router.delete("/{task_id}", status_code=204, dependencies=teacher)
-def delete_task(task_id: str, db: Session = Depends(get_db)):
-    task = find_task(db, task_id, lock=True)
+@router.delete("/{task_id}", status_code=204)
+def delete_task(task=Depends(own_task), db: Session = Depends(get_db)):
     if any(a.deadline > datetime.now(timezone.utc) for a in task.assignments):
         raise HTTPException(409, "Есть активные назначения. Переместите задание в архив.")
     db.delete(task)
@@ -185,18 +211,16 @@ def get_test(test_id: int, task=Depends(get_task)):
     raise HTTPException(404, "Тест не найден")
 
 
-@router.post("/{task_id}/test-cases", response_model=TestCase, dependencies=teacher)
+@router.post("/{task_id}/test-cases", response_model=TestCase, dependencies=[Depends(own_task)])
 def add_test(task_id: str, payload: NewTest, db: Session = Depends(get_db)):
-    find_task(db, task_id, lock=True)
     case = TestCaseModel(task_id=task_id, **payload.model_dump())
     db.add(case)
     db.commit()
     return case
 
 
-@router.patch("/{task_id}/test-cases/{test_id}", response_model=TestCase, dependencies=teacher)
+@router.patch("/{task_id}/test-cases/{test_id}", response_model=TestCase, dependencies=[Depends(own_task)])
 def edit_test(task_id: str, test_id: int, payload: TestCaseUpdate, db: Session = Depends(get_db)):
-    find_task(db, task_id, lock=True)
     case = find_case(db, task_id, test_id)
     for key, value in payload.model_dump(exclude_unset=True).items():
         if value is not None or key == "comment":
@@ -207,9 +231,8 @@ def edit_test(task_id: str, test_id: int, payload: TestCaseUpdate, db: Session =
     return case
 
 
-@router.delete("/{task_id}/test-cases/{test_id}", status_code=204, dependencies=teacher)
-def remove_test(task_id: str, test_id: int, db: Session = Depends(get_db)):
-    task = find_task(db, task_id, lock=True)
+@router.delete("/{task_id}/test-cases/{test_id}", status_code=204)
+def remove_test(task_id: str, test_id: int, task=Depends(own_task), db: Session = Depends(get_db)):
     case = find_case(db, task_id, test_id)
     if (case.input_data or case.expected_output) and task.test_count == 1:
         raise HTTPException(409, "У задания должен остаться хотя бы один тест")

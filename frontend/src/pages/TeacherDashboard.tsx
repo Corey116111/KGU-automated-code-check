@@ -30,7 +30,8 @@ export function BankActions({list,reload}:{list:Task[];reload:()=>void}) {
         })};
       }).filter(item => item.test_cases.length);
       if (!items.length) throw new Error('В файле нет заданий с заполненными тестами');
-      const duplicate = items.some(item => list.some(t => t.title.toLowerCase()===item.title.toLowerCase()));
+      const duplicate = items.some(item => list.some(t => t.discipline_id===(item.discipline_id ?? 'programming') &&
+        t.title.toLowerCase()===item.title.toLowerCase()));
       const copies = duplicate && confirm('Названия уже есть в банке. ОК — создать копии, Отмена — пропустить совпадения.');
       const result = await loadBank(items,copies);
       reload();

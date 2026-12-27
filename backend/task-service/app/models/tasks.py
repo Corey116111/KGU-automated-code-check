@@ -15,6 +15,8 @@ class TaskModel(Base):
     __tablename__ = "tasks"
 
     task_id = Column(String, primary_key=True, index=True)
+    teacher_id = Column(String, nullable=False)
+    discipline_id = Column(String, nullable=False)
     title = Column(String, nullable=False)
     topic = Column(String, nullable=False)
     difficulty = Column(String, nullable=False)

@@ -7,6 +7,7 @@ services:
       - DATABASE_URL=postgresql://sub:sub@submission-db:5432/submission
       - PISTON_URL=${PISTON_URL:-http://host.docker.internal:2000/api/v2}
       - TASK_SERVICE_URL=http://host.docker.internal:8000
+      - USER_MANAGE_URL=${USER_MANAGE_URL:-http://host.docker.internal:8002}
       - JUDGE_KEY=${JUDGE_KEY:-}
     depends_on:
       submission-db:

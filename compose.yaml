@@ -4,6 +4,48 @@ x-piston-client: &piston-client
   PISTON_URL: http://piston:2000/api/v2
 
 services:
+  user-db:
+    image: postgres:15-alpine
+    environment:
+      POSTGRES_USER: accounts
+      POSTGRES_PASSWORD: accounts
+      POSTGRES_DB: accounts
+    volumes:
+      - user-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U accounts -d accounts"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  user-import:
+    build: ./backend/user-manage
+    command: ["python", "-m", "app.bootstrap"]
+    environment:
+      DATABASE_URL: &user-db-url postgresql+psycopg2://accounts:accounts@user-db:5432/accounts
+      LEGACY_DB_URL: postgresql+psycopg2://task:task@task-db:5432/task
+    depends_on:
+      user-db:
+        condition: service_healthy
+      task-db:
+        condition: service_healthy
+
+  user-manage:
+    build: ./backend/user-manage
+    ports: ["127.0.0.1:8002:8000"]
+    environment:
+      DATABASE_URL: *user-db-url
+    depends_on:
+      user-db:
+        condition: service_healthy
+      user-import:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+
   task-db:
     image: postgres:15-alpine
     environment:
@@ -25,12 +67,15 @@ services:
     ports: ["127.0.0.1:8000:8000"]
     environment:
       DB_HOST: task-db
+      USER_MANAGE_URL: http://user-manage:8000
       JUDGE_KEY_FILE: /run/kgu/judge.key
       DB_PORT: "5432"
       DB_USER: task
       DB_PASSWORD: task
       DB_NAME: task
     depends_on:
+      user-manage:
+        condition: service_healthy
       task-db:
         condition: service_healthy
     healthcheck:
@@ -62,6 +107,7 @@ services:
       <<: *piston-client
       DATABASE_URL: postgresql://sub:sub@submission-db:5432/submission
       TASK_SERVICE_URL: http://task-service:8000
+      USER_MANAGE_URL: http://user-manage:8000
       JUDGE_KEY_FILE: /run/kgu/judge.key
     depends_on:
       submission-db:
@@ -109,6 +155,7 @@ services:
         condition: service_healthy
 
 volumes:
+  user-data:
   task-data:
     name: task-service_pgdata
   submission-data:

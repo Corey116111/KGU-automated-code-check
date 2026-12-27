@@ -29,12 +29,14 @@ async def load_task(payload, user):
     except (httpx.HTTPError, OSError):
         raise HTTPException(503, "Не удалось загрузить задание. Повторите отправку позже.")
 
+    if task["teacher_id"] not in user.instructors.get(task["discipline_id"], []):
+        raise HTTPException(403, "Задание недоступно вашей группе")
     if task["archived"]:
         raise HTTPException(403, "Задание в архиве")
     if task["assignments"]:
         deadlines = [
             datetime.fromisoformat(a["deadline"]) for a in task["assignments"]
-            if a["target"] == (user.user_id if a["kind"] == "student" else user.group)
+            if a["target"] == (user.user_id if a["kind"] == "student" else user.group_id)
         ]
         if not deadlines:
             raise HTTPException(403, "Задание вам не назначено")

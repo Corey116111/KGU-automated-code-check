@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { useStore } from '../store/useStore';
-import type { Assignment, Draft, Language, Output, Profile, Submission, Summary, Task } from '../types';
+import type { Assignment, Directory, Discipline, Draft, Language, Output, Profile, StudyGroup, Submission, Summary, Task, Teaching } from '../types';
 
 const api = axios.create({ baseURL: '/api', timeout: 15000 });
 api.interceptors.response.use(undefined, error => {
@@ -35,7 +35,7 @@ export function message(e: unknown) {
   if (axios.isAxiosError(e)) {
     const detail = e.response?.data?.detail;
     if (typeof detail === 'string') return detail;
-    if (Array.isArray(detail)) return 'Проверьте обязательные поля, лимиты и заполнение тестов.';
+    if (Array.isArray(detail)) return 'Проверьте заполнение полей и допустимую длину значений.';
     return 'Сервис недоступен. Повторите попытку позже.';
   }
   return e instanceof Error ? e.message : 'Не удалось выполнить действие.';
@@ -55,6 +55,28 @@ export function useData<T>(get: () => Promise<T>, key = '') {
   return {data, error, reload: () => update(n => n + 1)};
 }
 
+export const directory = async (discipline_id?:string) =>
+  (await api.get<Directory>('/directory', {params:{discipline_id}})).data;
+export const disciplines = async () => (await api.get<Discipline[]>('/disciplines')).data;
+export const saveDiscipline = (name:string, id?:string) => id
+  ? api.patch('/disciplines/'+encodeURIComponent(id),{name}) : api.post('/disciplines',{name});
+export const addTeaching = (link:Omit<Teaching,'id'>) => api.post('/teacher-groups',link);
+export const removeTeaching = (id:string) => api.delete('/teacher-groups/'+encodeURIComponent(id));
+export async function teachingPlan() {
+  const [people, subjects, links] = await Promise.all([accounts(),disciplines(),api.get<Teaching[]>('/teacher-groups')]);
+  return {...people, subjects, links:links.data, teachers:people.users.filter(u=>u.role==='teacher')};
+}
+export async function accounts() {
+  const [users, groups] = await Promise.all([api.get<Profile[]>('/users'), api.get<StudyGroup[]>('/groups')]);
+  return {users: users.data, groups: groups.data};
+}
+type UserFields = Partial<Omit<Profile,'user_id'|'group'>> & {password?:string};
+export const saveUser = (fields:UserFields, id?:string) => id
+  ? api.patch('/users/'+encodeURIComponent(id),fields) : api.post('/users',fields);
+export const saveGroup = (name:string, id?:string) => id
+  ? api.patch('/groups/'+encodeURIComponent(id),{name}) : api.post('/groups',{name});
+export const deleteGroup = (id:string) => api.delete('/groups/'+encodeURIComponent(id));
+
 export const tasks = async () => (await api.get<Task[]>('/tasks')).data;
 export const task = async (id: string) => (await api.get<Task>('/tasks/' + id)).data;
 export const languages = async () => (await api.get<Language[]>('/tasks/languages')).data;
@@ -69,7 +91,7 @@ export const loadBank = async (items: Draft[], copies: boolean) =>
 
 export function toDraft(t: Task, all: Language[]): Draft {
   const {title, topic, difficulty, description, time_limit, memory_limit, archived, test_cases} = t;
-  return {title, topic, difficulty, description, time_limit, memory_limit, archived, test_cases,
+  return {title, topic, difficulty, description, time_limit, memory_limit, archived, test_cases,discipline_id:t.discipline_id,
     language_codes: (t.allowed_languages.length ? t.allowed_languages : all).map(l => l.code)};
 }
 export function solution(task_id: string, language_code: string, source_code: string) {
@@ -79,8 +101,8 @@ export const run = async (body: ReturnType<typeof solution>, stdin: string) =>
   (await api.post<Output>('/submissions/run', {...body, stdin}, {timeout: 95000})).data;
 export const submit = async (body: ReturnType<typeof solution>) =>
   (await api.post<Submission>('/submissions', body)).data;
-export const history = async (task_id?: string) =>
-  (await api.get<Summary[]>('/submissions', {params: {task_id}})).data;
+export const history = async (task_id?: string,group_id?:string,discipline_id?:string,student_id?:string) =>
+  (await api.get<Summary[]>('/submissions', {params: {task_id,group_id,discipline_id,student_id}})).data;
 export const report = async (id: string) =>
   (await api.get<Submission>('/submissions/' + id)).data;
 export const appeal = async (id: string, comment: string) =>

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
-import { appeal, message, report } from '../api/client';
+import { appeal, directory, message, report, useData } from '../api/client';
 import { Status } from '../pages/History';
 import { useProfile } from '../store/useStore';
 import type { Output, Submission } from '../types';
@@ -20,7 +20,10 @@ export default function Report() {
   const [sub,set] = useState<Submission>();
   const [error,setError] = useState('');
   const [revision,retry] = useState(0);
+  const {data:people} = useData(() => teacher ? directory() : Promise.resolve(undefined), id);
   useEffect(() => {
+    set(undefined);
+    setError('');
     let current = true;
     let timer:number;
     async function poll() {
@@ -30,18 +33,24 @@ export default function Report() {
         set(result);
         setError('');
         if (result.status==='pending' || result.status==='running') timer=window.setTimeout(poll,1000);
-      } catch(e) {if (current) setError(message(e));}
+      } catch(e) {if (current) {set(undefined);setError(message(e));}}
     }
     poll();
     return () => {current=false;window.clearTimeout(timer);};
   },[id,revision]);
   const passed = sub?.results.filter(r => r.verdict==='Accepted').length;
+  const student = people?.students.find(s => s.user_id===sub?.student_id);
+  const group = people?.groups.find(g => g.group_id===sub?.group_id);
+  const subject = people?.disciplines.find(d => d.discipline_id===sub?.discipline_id);
   return <>
     <div className="row heading"><h1>{sub?.task_title || 'Отчёт о проверке'}</h1>
       {sub && <Link className="btn" to={'/task/'+sub.task_id+(teacher?'/edit':'')}><ArrowLeft/>К заданию</Link>}</div>
     {error && <p role="alert">{error} <button onClick={() => retry(n=>n+1)}>Обновить</button></p>}
     {!sub ? !error && 'Загружаем отчёт…' : <div className="stack">
-      {teacher && <p>Студент {sub.student_id}</p>}
+      {teacher && <p>{student ? <Link to={'/history?'+new URLSearchParams({
+        group:sub.group_id,discipline:sub.discipline_id,student:sub.student_id
+      })}>{student.full_name}{student.username!==student.full_name && ' ('+student.username+')'}</Link> : 'Студент '+sub.student_id}
+        {group && ' · '+group.name}{subject && ' · '+subject.name}</p>}
       <div className="row" aria-live="polite"><h2><Status item={sub}/></h2>
         <span>Пройдено {passed} из {sub.total ?? sub.results.length}</span></div>
       {sub.status==='error' && <p role="alert">{sub.verdict}</p>}

@@ -31,6 +31,7 @@ class TestDraft(NewTest):
 
 
 class TaskBase(BaseModel):
+    discipline_id: Text = "programming"
     title: Text
     topic: Text
     difficulty: Text
@@ -47,6 +48,8 @@ class TaskCreate(TaskBase):
 
 class Task(TaskBase):
     task_id: str
+    teacher_id: str
+    discipline_name: str | None = None
     test_cases: list[TestCase]
     allowed_languages: list[Language]
     assignments: list[Assignment]
@@ -56,6 +59,7 @@ class Task(TaskBase):
 
 
 class TaskUpdate(BaseModel):
+    discipline_id: Text | None = None
     title: Text | None = None
     topic: Text | None = None
     difficulty: Text | None = None

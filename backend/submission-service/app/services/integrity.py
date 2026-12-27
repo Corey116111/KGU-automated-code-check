@@ -18,7 +18,7 @@ def lock_attempt_history(db: Session, student_id: str, task_id: str) -> None:
     )
 
 
-def register_run(db: Session, payload: Run, task: dict, student_id: str) -> str:
+def register_run(db: Session, payload: Run, task: dict, student_id: str, group_id: str) -> str:
     def normalize_input(value: str) -> str:
         return value.replace("\r\n", "\n").rstrip("\n")
 
@@ -29,6 +29,8 @@ def register_run(db: Session, payload: Run, task: dict, student_id: str) -> str:
     )
     lock_attempt_history(db, student_id, payload.task_id)
     run = SubmissionRunModel(
+        group_id=group_id,
+        discipline_id=task["discipline_id"],
         student_id=student_id,
         task_id=payload.task_id,
         language_code=payload.language_code,
@@ -60,6 +62,8 @@ def attach_runs(db: Session, submission: SubmissionModel) -> None:
     db.execute(
         update(SubmissionRunModel).where(
             SubmissionRunModel.student_id == submission.student_id,
+            SubmissionRunModel.group_id == submission.group_id,
+            SubmissionRunModel.discipline_id == submission.discipline_id,
             SubmissionRunModel.task_id == submission.task_id,
             SubmissionRunModel.submission_id.is_(None),
         ).values(submission_id=submission.submission_id)

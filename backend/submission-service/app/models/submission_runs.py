@@ -16,6 +16,8 @@ class SubmissionRunModel(Base):
         String, ForeignKey("submissions.submission_id", ondelete="CASCADE"), index=True,
     )
     student_id = Column(String, nullable=False)
+    group_id = Column(String, nullable=False)
+    discipline_id = Column(String, nullable=False)
     task_id = Column(String, nullable=False)
     language_code = Column(String, nullable=False)
     source_code = Column(Text, nullable=False)

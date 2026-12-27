@@ -8,6 +8,9 @@ import History from './pages/History';
 import Report from './components/VerdictPanel';
 import AntiCheatPage from './pages/AntiCheatPage';
 import LoginPage from './pages/LoginPage';
+import AdminPage from './pages/AdminPage';
+import TeachingPage from './pages/TeachingPage';
+import MyGroups from './pages/MyGroups';
 import { useStore } from './store/useStore';
 import { message, restoreSession } from './api/client';
 
@@ -28,11 +31,17 @@ export default function App() {
     <Route path="*" element={<Navigate to="/login" replace/>}/>
   </Routes>;
   const teacher = profile.role === 'teacher';
+  const admin = profile.role === 'admin';
   return <Routes>
     <Route path="/" element={<Layout />}>
-      {teacher ? <>
+      {admin ? <>
+        <Route path="admin/users" element={<AdminPage/>} />
+        <Route path="admin/groups" element={<AdminPage groupsTab/>} />
+        <Route path="admin/disciplines" element={<TeachingPage/>} />
+      </> : teacher ? <>
         <Route path="task/:id/edit" element={<TaskConstructor />} />
         <Route path="teacher" element={<StudentDashboard bank />} />
+        <Route path="teacher/groups" element={<MyGroups/>} />
         <Route path="constructor" element={<TaskConstructor />} />
         <Route path="anticheat" element={<AntiCheatPage />} />
         <Route path="analytics" element={
@@ -44,9 +53,11 @@ export default function App() {
         <Route path="tasks" element={<StudentDashboard />} />
         <Route path="task/:id" element={<TaskPage />} />
       </>}
-      <Route path="history" element={<History />} />
-      <Route path="history/:id" element={<Report />} />
-      <Route path="*" element={<Navigate to={teacher ? '/teacher' : '/tasks'} replace/>} />
+      {!admin && <>
+        <Route path="history" element={<History />} />
+        <Route path="history/:id" element={<Report />} />
+      </>}
+      <Route path="*" element={<Navigate to={admin ? '/admin/users' : teacher ? '/teacher' : '/tasks'} replace/>} />
     </Route>
   </Routes>;
 }
