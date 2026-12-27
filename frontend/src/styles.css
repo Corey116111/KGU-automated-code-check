@@ -111,8 +111,33 @@ small { background:#eeeef3; border-radius:12px; padding:2px 7px; font-size:12px;
 .course-line { padding:7px 14px 7px clamp(12px,5vw,61px); gap:16px }
 .course-line>a:first-child { min-width:18% }
 .course-line .btn { white-space:normal; min-width:0 }
-.roster { padding:10px 0 }
-.roster:last-child { border:0 }
+.directory-row { justify-content:flex-start; flex-wrap:nowrap; overflow-wrap:anywhere; gap:12px }
+.directory-row>svg { width:13px }
+.directory-row:hover strong { text-decoration:underline; color:var(--blue) }
+.directory-row .meta { color:var(--quiet); font-size:13px }
+.attempt-link { display:flex; align-items:center; gap:6px; font-size:13px }
+.attempt-link svg { width:14px }
+.profile-caption { margin:-10px 0 16px; overflow-wrap:anywhere }
+.profile-progress { margin-bottom:14px; border:1px solid var(--line); border-radius:8px; overflow:hidden }
+.profile-progress>h2 { font-size:15px; padding:9px 16px; background:var(--pale) }
+.course-progress { display:grid; grid-template-columns:1fr 1.3fr 1fr; align-items:center; gap:4%;
+  padding:14px 16px; border-top:1px solid var(--line); overflow-wrap:anywhere }
+.course-progress progress { display:block; width:100%; height:8px; margin-top:6px; accent-color:var(--blue) }
+.course-progress progress.qualified { accent-color:#16734a }
+.course-progress [role=alert] { grid-column:2/-1 }
+.my-course .course-progress { border-top:0; background:var(--pale) }
+.my-course h2 { font-size:16px }
+.my-course summary,.my-course>.muted,.my-course li { border-top:1px solid var(--line); padding:10px 16px }
+.my-course summary { display:flex; align-items:center; gap:8px; cursor:pointer; font-weight:600 }
+.my-course details[open] summary { margin-bottom:0 }
+.my-course summary:hover { background:#fafafd }
+.my-course details:not([open]) summary svg { transform:rotate(-90deg) }
+.my-course ul { margin:0; padding:0; list-style:none }
+.my-course li { overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
+.my-course .attempt-link { margin-top:3px; color:var(--quiet); width:fit-content }
+.profile-task .meta { display:grid; justify-items:end; gap:2px; font-size:13px }
+.no-attempt { padding-left:25px }
+.no-attempt:hover strong { text-decoration:none; color:inherit }
 dialog { width:min(430px,94vw); border:1px solid var(--line); border-radius:12px; padding:22px; color:inherit; box-shadow:0 15px 45px #18224824 }
 dialog::backdrop,.shade { background:#1b203955 }
 .stack,.editor,fieldset { display:grid; gap:16px; min-width:0 }
@@ -196,7 +221,10 @@ td,th { padding:8px; border-bottom:1px solid var(--line) }
   .collapse { display:none }
 }
 @media(max-width:600px){
-  header .actions a,.brand i,kbd,.crumb svg,.tasklink>svg { display:none }
+  .course-progress { grid-template-columns:1fr; gap:8px }
+  .course-progress [role=alert] { grid-column:auto }
+  header .actions a,.brand i,kbd,.crumb svg,.tasklink>svg,.directory-row>svg { display:none }
+  .no-attempt { padding-left:0 }
   .crumb { font-size:11px; padding:8px 12px }
   article { padding:16px 12px 36px }
   h1 { font-size:22px }

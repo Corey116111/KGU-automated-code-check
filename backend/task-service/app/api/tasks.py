@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import tuple_
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
@@ -77,28 +78,42 @@ def get_languages(db: Session = Depends(get_db)):
     return languages(db, list(LANGUAGES))
 
 
-@router.get("/journal")
-def journal_tasks(group_id: str, discipline_id: str, user: Profile = Depends(require_teacher),
-                  db: Session = Depends(get_db)):
-    """Return only the task and recipient metadata needed by the gradebook."""
-    if group_id not in user.groups.get(discipline_id, set()):
-        raise HTTPException(403, "Группа не закреплена за вами по этой дисциплине")
-    tasks = db.query(TaskModel).filter_by(
-        teacher_id=user.user_id, discipline_id=discipline_id
-    ).options(selectinload(TaskModel.assignments)).order_by(TaskModel.title, TaskModel.task_id)
+def journal_works(query, group_id, students):
+    tasks = query.options(selectinload(TaskModel.assignments)).order_by(TaskModel.title, TaskModel.task_id)
     result = []
     for task in tasks:
         deadlines = {}
         for assignment in task.assignments:
             if assignment.kind == "group" and assignment.target == group_id:
                 deadlines["group"] = assignment.deadline
-            elif assignment.kind == "student" and user.students.get(assignment.target) == group_id:
+            elif assignment.kind == "student" and students.get(assignment.target) == group_id:
                 deadlines[assignment.target] = assignment.deadline
         if task.assignments and not deadlines:
             continue
         result.append(dict(task_id=task.task_id, title=task.title, archived=task.archived,
+                           teacher_id=task.teacher_id, discipline_id=task.discipline_id,
                            deadlines=deadlines))
     return result
+
+
+@router.get("/journal")
+def journal_tasks(group_id: str, discipline_id: str, user: Profile = Depends(require_teacher),
+                  db: Session = Depends(get_db)):
+    if group_id not in user.groups.get(discipline_id, set()):
+        raise HTTPException(403, "Группа не закреплена за вами по этой дисциплине")
+    query = db.query(TaskModel).filter_by(teacher_id=user.user_id, discipline_id=discipline_id)
+    return journal_works(query, group_id, user.students)
+
+
+@router.get("/journal/me")
+def my_journal_tasks(user: Profile = Depends(current_user), db: Session = Depends(get_db)):
+    if user.role != "student":
+        raise HTTPException(403, "Действие доступно только студентам")
+    if not user.group_id:
+        return []
+    pairs = [(subject, teacher) for subject, teachers in user.instructors.items() for teacher in teachers]
+    query = db.query(TaskModel).filter(tuple_(TaskModel.discipline_id, TaskModel.teacher_id).in_(pairs))
+    return journal_works(query, user.group_id, {user.user_id: user.group_id})
 
 
 @router.get("", response_model=list[Task])

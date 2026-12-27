@@ -15,6 +15,7 @@ export default function Layout() {
   const historyTitle = teacher ? 'Решения студентов' : 'Мои решения';
   const [error,setError] = useState('');
   const {pathname} = useLocation();
+  const inGroups = pathname.startsWith('/teacher/groups');
   const navigate = useNavigate();
   const [small, collapse] = useState(false);
   const [mobile, show] = useState(false);
@@ -62,7 +63,10 @@ export default function Layout() {
           <NavLink to="/teacher/journal" title="Журнал"><BookOpen/><span>Журнал</span></NavLink>
           <NavLink end to="/teacher" title="Банк заданий"><LibraryBig/><span>Банк заданий</span></NavLink>
           <NavLink to="/constructor" title="Создать задание"><Files/><span>Создать задание</span></NavLink>
-        </> : <NavLink to="/tasks" title="Задания" className={() => pathname.startsWith('/task') ? 'active' : ''}><CodeXml/><span>Задания</span></NavLink>}
+        </> : <>
+          <NavLink to="/tasks" title="Задания" className={() => pathname.startsWith('/task') ? 'active' : ''}><CodeXml/><span>Задания</span></NavLink>
+          <NavLink to="/grades" title="Моя успеваемость"><BookOpen/><span>Моя успеваемость</span></NavLink>
+        </>}
         {!admin && <NavLink to="/history" title={historyTitle}><History/><span>{historyTitle}</span></NavLink>}
       </nav>
       <div className="bottom">
@@ -71,7 +75,10 @@ export default function Layout() {
       </div>
     </aside>
     <main>
-      <div className="crumb"><GraduationCap/>Костромской государственный университет <span>/</span> <Link to={home}>{admin ? 'Администрирование' : teacher ? 'Банк заданий' : group || 'Задания'}</Link></div>
+      <div className="crumb"><GraduationCap/>Костромской государственный университет <span>/</span>
+        {inGroups ? <Link to="/teacher/groups">Мои группы</Link> :
+          <Link to={home}>{admin ? 'Администрирование' : teacher ? 'Банк заданий' : group || 'Задания'}</Link>}
+      </div>
       <article key={user_id + pathname}><Outlet /></article>
     </main>
     <dialog ref={profile}>

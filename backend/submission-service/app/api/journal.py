@@ -8,7 +8,7 @@ from sqlalchemy import func
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.api.auth import Profile, require_teacher
+from app.api.auth import Profile, require_student, require_teacher
 from app.api.submissions import visible_submissions
 from app.core.config import settings
 from app.db.database import get_db
@@ -41,6 +41,8 @@ class Grade(Change):
 
 class Work(BaseModel):
     task_id: str
+    discipline_id: str
+    teacher_id: str
     title: str
     archived: bool
     deadlines: dict[str, datetime]
@@ -67,22 +69,26 @@ class Course(BaseModel):
         return self.teacher.students.get(student_id) == self.group_id
 
 
+async def load_works(kgu_session, path, **params):
+    try:
+        async with httpx.AsyncClient(timeout=6, cookies={"kgu_session": kgu_session}) as client:
+            result = await client.get(f"{settings.task_service_url}/api/tasks/{path}", params=params)
+            if result.status_code in (401, 403):
+                raise HTTPException(result.status_code, "Доступ к журналу закрыт")
+            result.raise_for_status()
+            return [Work.model_validate(item) for item in result.json()]
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(503, "Не удалось получить задания для журнала")
+
+
 async def course(group_id: str, discipline_id: str, response: Response,
                  teacher: Profile = Depends(require_teacher), kgu_session: str | None = Cookie(None)):
     response.headers["Cache-Control"] = "no-store"
     if group_id not in teacher.groups.get(discipline_id, set()):
         raise HTTPException(403, "Группа не закреплена за вами по этой дисциплине")
-    try:
-        async with httpx.AsyncClient(timeout=6, cookies={"kgu_session": kgu_session}) as client:
-            result = await client.get(f"{settings.task_service_url}/api/tasks/journal",
-                                      params=dict(group_id=group_id, discipline_id=discipline_id))
-            if result.status_code in (401, 403):
-                raise HTTPException(result.status_code, "Доступ к журналу закрыт")
-            result.raise_for_status()
-            works = {item["task_id"]: Work.model_validate(item) for item in result.json()}
-    except (httpx.HTTPError, ValueError):
-        raise HTTPException(503, "Не удалось получить задания для журнала")
-    return Course(teacher=teacher, group_id=group_id, discipline_id=discipline_id, works=works)
+    works = await load_works(kgu_session, "journal", group_id=group_id, discipline_id=discipline_id)
+    return Course(teacher=teacher, group_id=group_id, discipline_id=discipline_id,
+                  works={w.task_id: w for w in works})
 
 
 Selected = Annotated[Course, Depends(course)]
@@ -139,22 +145,24 @@ def set_mark(payload: Grade, selected: Selected, db: Db):
     db.commit()
 
 
-@router.get("")
-def get_journal(selected: Selected, db: Db):
+def read_journal(db: Session, user: Profile, scope: dict[str, str], tasks: dict[str, Work],
+                 students: dict[str, str]):
     # Keep rules and marks from the same revision while a teacher edits the gradebook.
-    journal = db.query(Journal).filter_by(**selected.scope).with_for_update(read=True).first()
+    journal = db.query(Journal).filter_by(**scope).with_for_update(read=True).first()
     marks = {}
     if journal:
-        for mark in db.query(Mark).filter_by(journal_id=journal.id, mode=journal.mode):
+        for mark in db.query(Mark).filter_by(journal_id=journal.id, mode=journal.mode).filter(
+            Mark.student_id.in_(list(students))
+        ):
             marks[mark.student_id, mark.task_id] = mark.value
     mode = journal.mode if journal else "credit"
     threshold = journal.threshold if journal else None
     auto = journal.accept_solutions if journal else True
     limits = journal.limits if journal else {
-        task_id: 1 for task_id, work in selected.works.items() if not work.archived
+        task_id: 1 for task_id, work in tasks.items() if not work.archived
     }
-    works = [work for key, work in selected.works.items() if key in limits]
-    attempts = visible_submissions(db, selected.teacher).filter_by(**selected.scope).filter(
+    works = [work for key, work in tasks.items() if key in limits]
+    attempts = visible_submissions(db, user).filter_by(**scope).filter(
         Submission.task_id.in_(list(limits))
     ).with_entities(
         Submission.student_id, Submission.task_id, func.count().label("count_attempts"),
@@ -163,9 +171,7 @@ def get_journal(selected: Selected, db: Db):
     results = {(row.student_id, row.task_id): row for row in attempts}
     now = datetime.now(timezone.utc)
     rows = []
-    for student_id, name in selected.teacher.student_names.items():
-        if not selected.has_student(student_id):
-            continue
+    for student_id, name in students.items():
         total = maximum = 0
         cells = {}
         for work in works:
@@ -191,4 +197,45 @@ def get_journal(selected: Selected, db: Db):
                 accept_solutions=auto, limits={work.task_id: limits[work.task_id] for work in works},
                 works=[dict(task_id=w.task_id, title=w.title, archived=w.archived,
                             individual=bool(w.deadlines and "group" not in w.deadlines))
-                       for w in selected.works.values()], rows=rows)
+                       for w in tasks.values()], rows=rows)
+
+
+@router.get("")
+def get_journal(selected: Selected, db: Db):
+    students = {sid: name for sid, name in selected.teacher.student_names.items() if selected.has_student(sid)}
+    return read_journal(db, selected.teacher, selected.scope, selected.works, students)
+
+
+async def student_works(response: Response, student: Profile = Depends(require_student),
+                        kgu_session: str | None = Cookie(None)):
+    response.headers["Cache-Control"] = "no-store"
+    by_course = {}
+    if student.group_id and student.instructors:
+        for work in await load_works(kgu_session, "journal/me"):
+            by_course.setdefault((work.discipline_id, work.teacher_id), {})[work.task_id] = work
+    return by_course
+
+
+@router.get("/me")
+def my_journal(db: Db, student: Profile = Depends(require_student), courses=Depends(student_works)):
+    if not student.group_id:
+        return []
+    result = []
+    for discipline_id, name in student.subjects.items():
+        for teacher_id in student.instructors.get(discipline_id, []):
+            scope = dict(group_id=student.group_id, discipline_id=discipline_id, teacher_id=teacher_id)
+            tasks = courses.get((discipline_id, teacher_id), {})
+            page = read_journal(db, student, scope, tasks, {student.user_id: ""})
+            row = page["rows"][0]
+            grades = []
+            for work in tasks.values():
+                cell = row["cells"].get(work.task_id)
+                if not cell and work.archived:
+                    continue
+                grades.append(dict(task_id=work.task_id, title=work.title, archived=work.archived,
+                                   limit=page["limits"].get(work.task_id), cell=cell))
+            result.append(dict(discipline_id=discipline_id, name=name, teacher_id=teacher_id,
+                               teacher=student.instructor_names[teacher_id], mode=page["mode"],
+                               threshold=page["threshold"], total=row["total"], maximum=row["maximum"],
+                               eligible=row["eligible"], grades=grades))
+    return result

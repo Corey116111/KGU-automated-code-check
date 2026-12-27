@@ -89,6 +89,17 @@ export interface Journal extends JournalRules {
   works: JournalWork[];
   rows: JournalRow[];
 }
+export type Progress = Pick<JournalRules, 'mode' | 'threshold'> &
+  Pick<JournalRow, 'total' | 'maximum' | 'eligible'> & {name: string};
+export type MyGrade = Pick<JournalWork, 'task_id' | 'title' | 'archived'> & {
+  limit: number | null;
+  cell: JournalCell | null;
+};
+export type MyCourse = Discipline & Progress & {
+  teacher_id: string;
+  teacher: string;
+  grades: MyGrade[];
+};
 export type Directory = {
   disciplines: Discipline[];
   teaching: Teaching[];

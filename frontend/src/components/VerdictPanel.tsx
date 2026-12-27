@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { appeal, directory, message, report, useData } from '../api/client';
 import { Status } from '../pages/History';
+import { studentPath } from '../pages/groupLinks';
 import { useProfile } from '../store/useStore';
 import type { Output, Submission } from '../types';
 
@@ -47,9 +48,8 @@ export default function Report() {
       {sub && <Link className="btn" to={'/task/'+sub.task_id+(teacher?'/edit':'')}><ArrowLeft/>К заданию</Link>}</div>
     {error && <p role="alert">{error} <button onClick={() => retry(n=>n+1)}>Обновить</button></p>}
     {!sub ? !error && 'Загружаем отчёт…' : <div className="stack">
-      {teacher && <p>{student ? <Link to={'/history?'+new URLSearchParams({
-        group:sub.group_id,discipline:sub.discipline_id,student:sub.student_id
-      })}>{student.full_name}{student.username!==student.full_name && ' ('+student.username+')'}</Link> : 'Студент '+sub.student_id}
+      {teacher && <p>{student ? <Link to={studentPath(sub.group_id, sub.student_id, sub.discipline_id)}>
+        {student.full_name}{student.username!==student.full_name && ' ('+student.username+')'}</Link> : 'Студент '+sub.student_id}
         {group && ' · '+group.name}{subject && ' · '+subject.name}</p>}
       <div className="row" aria-live="polite"><h2><Status item={sub}/></h2>
         <span>Пройдено {passed} из {sub.total ?? sub.results.length}</span></div>

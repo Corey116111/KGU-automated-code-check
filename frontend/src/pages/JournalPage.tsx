@@ -2,6 +2,7 @@ import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { BookOpen, CheckCircle2, History, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { directory, journalApi, message, useData } from '../api/client';
+import { studentPath } from './groupLinks';
 import type { Journal, JournalCell, JournalRow, JournalWork } from '../types';
 
 type Selection = { discipline: string; group: string };
@@ -118,7 +119,7 @@ function Gradebook({discipline, group}: Selection) {
             </th>)}
           </tr></thead>
           <tbody>{visible.map(row => <tr key={row.student_id}>
-            <th scope="row"><Link to={'/history?'+new URLSearchParams({group,discipline,student:row.student_id})}>{row.name}</Link></th>
+            <th scope="row"><Link to={studentPath(group,row.student_id,discipline)}>{row.name}</Link></th>
             <td><strong>{row.total}</strong> / {row.maximum}</td>
             <td>{!threshold ? '—' : row.eligible ? <span className="ok actions"><CheckCircle2/>Да</span> :
               <span className={row.maximum < threshold ? 'danger' : 'muted'}>Не хватает {threshold-row.total}</span>}</td>
