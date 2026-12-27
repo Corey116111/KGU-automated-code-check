@@ -57,6 +57,38 @@ export type Profile = {
 export type StudyGroup = {group_id: string; name: string};
 export type Discipline = {discipline_id:string; name:string};
 export type Teaching = {id:string; teacher_id:string; group_id:string; discipline_id:string};
+export interface JournalRules {
+  revision: number;
+  mode: 'credit' | 'points';
+  threshold: number | null;
+  accept_solutions: boolean;
+  limits: Record<string, number>;
+}
+export interface JournalCell {
+  value: number | null;
+  manual: boolean;
+  accepted: boolean;
+  attempts: number;
+  overdue: boolean;
+}
+export interface JournalRow {
+  student_id: string;
+  name: string;
+  total: number;
+  maximum: number;
+  eligible: boolean | null;
+  cells: Record<string, JournalCell | undefined>;
+}
+export interface JournalWork {
+  task_id: string;
+  title: string;
+  archived: boolean;
+  individual: boolean;
+}
+export interface Journal extends JournalRules {
+  works: JournalWork[];
+  rows: JournalRow[];
+}
 export type Directory = {
   disciplines: Discipline[];
   teaching: Teaching[];

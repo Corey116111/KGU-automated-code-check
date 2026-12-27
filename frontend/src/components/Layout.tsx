@@ -59,6 +59,7 @@ export default function Layout() {
           <NavLink to="/admin/disciplines" title="Дисциплины"><BookOpen/><span>Дисциплины</span></NavLink>
         </> : teacher ? <>
           <NavLink to="/teacher/groups" title="Мои группы"><Users/><span>Мои группы</span></NavLink>
+          <NavLink to="/teacher/journal" title="Журнал"><BookOpen/><span>Журнал</span></NavLink>
           <NavLink end to="/teacher" title="Банк заданий"><LibraryBig/><span>Банк заданий</span></NavLink>
           <NavLink to="/constructor" title="Создать задание"><Files/><span>Создать задание</span></NavLink>
         </> : <NavLink to="/tasks" title="Задания" className={() => pathname.startsWith('/task') ? 'active' : ''}><CodeXml/><span>Задания</span></NavLink>}

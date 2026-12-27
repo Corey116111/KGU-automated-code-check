@@ -1,6 +1,7 @@
 import axios from 'axios';
 import { useEffect, useState } from 'react';
 import { useStore } from '../store/useStore';
+import type { Journal, JournalRules } from '../types';
 import type { Assignment, Directory, Discipline, Draft, Language, Output, Profile, StudyGroup, Submission, Summary, Task, Teaching } from '../types';
 
 const api = axios.create({ baseURL: '/api', timeout: 15000 });
@@ -57,6 +58,16 @@ export function useData<T>(get: () => Promise<T>, key = '') {
 
 export const directory = async (discipline_id?:string) =>
   (await api.get<Directory>('/directory', {params:{discipline_id}})).data;
+export function journalApi(discipline_id: string, group_id: string) {
+  const config = {params: {discipline_id, group_id}};
+  const url = '/submissions/journal';
+  return {
+    load: async () => (await api.get<Journal>(url, config)).data,
+    rules: (rules: JournalRules) => api.put(url + '/rules', rules, config),
+    mark: (revision: number, student_id: string, task_id: string, value: number | null) =>
+      api.put(url + '/mark', {revision, student_id, task_id, value}, config),
+  };
+}
 export const disciplines = async () => (await api.get<Discipline[]>('/disciplines')).data;
 export const saveDiscipline = (name:string, id?:string) => id
   ? api.patch('/disciplines/'+encodeURIComponent(id),{name}) : api.post('/disciplines',{name});

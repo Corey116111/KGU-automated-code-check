@@ -11,6 +11,7 @@ import LoginPage from './pages/LoginPage';
 import AdminPage from './pages/AdminPage';
 import TeachingPage from './pages/TeachingPage';
 import MyGroups from './pages/MyGroups';
+import JournalPage from './pages/JournalPage';
 import { useStore } from './store/useStore';
 import { message, restoreSession } from './api/client';
 
@@ -42,6 +43,7 @@ export default function App() {
         <Route path="task/:id/edit" element={<TaskConstructor />} />
         <Route path="teacher" element={<StudentDashboard bank />} />
         <Route path="teacher/groups" element={<MyGroups/>} />
+        <Route path="teacher/journal" element={<JournalPage/>} />
         <Route path="constructor" element={<TaskConstructor />} />
         <Route path="anticheat" element={<AntiCheatPage />} />
         <Route path="analytics" element={

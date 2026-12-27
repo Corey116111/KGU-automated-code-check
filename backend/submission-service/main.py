@@ -3,8 +3,10 @@ from sqlalchemy import text
 from app.db.database import Base, engine
 from app.models import submissions, submission_results, submission_runs
 from app.api.submissions import router as submissions_router
+from app.api.journal import router as journal_router
 
 app = FastAPI(title="Submission Service", version="1.0.0")
+app.include_router(journal_router, prefix="/api/submissions/journal", tags=["Журнал"])
 app.include_router(submissions_router, prefix="/api/submissions", tags=["Submissions"])
 
 

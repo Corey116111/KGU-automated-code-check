@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom';
-import { History, Users } from 'lucide-react';
+import { BookOpen, History, Users } from 'lucide-react';
 import { directory, useData } from '../api/client';
 
 export default function MyGroups() {
@@ -21,9 +21,14 @@ export default function MyGroups() {
             <Link className="btn" to={history}><History/>Решения группы</Link>
           </div>
           <div className="actions course-line">
-            {links.map(l=><Link className="btn" key={l.id} to={history+'&discipline='+encodeURIComponent(l.discipline_id)}>
-              {data.disciplines.find(d=>d.discipline_id===l.discipline_id)?.name}
-            </Link>)}
+            {links.map(l=><div className="actions" key={l.id}>
+              <Link to={history+'&discipline='+encodeURIComponent(l.discipline_id)}>
+                {data.disciplines.find(d=>d.discipline_id===l.discipline_id)?.name}
+              </Link>
+              <Link className="btn" to={'/teacher/journal?'+new URLSearchParams({group:group.group_id,discipline:l.discipline_id})}>
+                <BookOpen/>Журнал
+              </Link>
+            </div>)}
           </div>
           <details className="course-line" open={data.groups.length===1}>
             <summary>Состав группы · {members.length}</summary>
