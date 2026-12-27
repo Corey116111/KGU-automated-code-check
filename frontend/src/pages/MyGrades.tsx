@@ -44,6 +44,10 @@ function Course({course}: {course: MyCourse}) {
             </Link>}
           </div>
           <div className="meta"><Grade course={course} grade={grade}/></div>
+          {grade.cell?.comment && <div className="grade-comment">
+            <strong>Комментарий преподавателя</strong>
+            {grade.cell.comment}
+          </div>}
         </li>)}
       </ul>
     </details> : <div className="muted">Заданий пока нет</div>}

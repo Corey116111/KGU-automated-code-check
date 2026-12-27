@@ -74,8 +74,8 @@ export function journalApi(discipline_id: string, group_id: string) {
   return {
     load: async () => (await api.get<Journal>(url, config)).data,
     rules: (rules: JournalRules) => api.put(url + '/rules', rules, config),
-    mark: (revision: number, student_id: string, task_id: string, value: number | null) =>
-      api.put(url + '/mark', {revision, student_id, task_id, value}, config),
+    mark: (revision: number, student_id: string, task_id: string, value: number | null, comment: string | null) =>
+      api.put(url + '/mark', {revision, student_id, task_id, value, comment}, config),
   };
 }
 export const disciplines = async () => (await api.get<Discipline[]>('/disciplines')).data;

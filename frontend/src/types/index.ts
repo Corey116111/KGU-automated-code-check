@@ -65,6 +65,7 @@ export interface JournalRules {
   limits: Record<string, number>;
 }
 export interface JournalCell {
+  comment: string | null;
   value: number | null;
   manual: boolean;
   accepted: boolean;

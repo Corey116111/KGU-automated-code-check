@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { BookOpen, CheckCircle2, History, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
+import { BookOpen, CheckCircle2, History, MessageSquareText, RefreshCw, SlidersHorizontal, X } from 'lucide-react';
 import { directory, journalApi, message, useData } from '../api/client';
 import { studentPath } from './groupLinks';
 import type { Journal, JournalCell, JournalRow, JournalWork } from '../types';
@@ -128,9 +128,12 @@ function Gradebook({discipline, group}: Selection) {
               if (!cell) return <td className="muted" key={work.task_id}>Не назначено</td>;
               const label = markLabel(cell, credit);
               return <td key={work.task_id}>
-                <button className="grade" aria-label={row.name+', '+work.title+', '+label}
+                <button className="grade" title={cell.comment || undefined}
+                  aria-label={row.name+', '+work.title+', '+label+(cell.comment ? ', есть комментарий' : '')}
                   onClick={() => edit({row, work, cell})}>
-                  <span className={cell.value ? 'ok' : cell.overdue || cell.value === 0 ? 'danger' : ''}>{label}</span>
+                  <span className={'actions ' + (cell.value ? 'ok' : cell.overdue || cell.value === 0 ? 'danger' : '')}>
+                    {label}{cell.comment && <MessageSquareText/>}
+                  </span>
                   <small>{cell.manual ? 'Вручную' : cell.accepted ? 'Accepted' : cell.attempts ? 'Попыток — '+cell.attempts : ''}</small>
                 </button>
               </td>;
@@ -140,7 +143,7 @@ function Gradebook({discipline, group}: Selection) {
       </div>}
     {editor && <JournalDialog title={entry ? entry.work.title : 'Правила автомата'} close={close} busy={busy} problem={problem}>
       {entry ? <GradeEditor entry={entry} data={data} busy={busy} group={group} discipline={discipline}
-        submit={value => save(() => api.mark(data.revision, entry.row.student_id, entry.work.task_id, value))}
+        submit={(value, comment) => save(() => api.mark(data.revision, entry.row.student_id, entry.work.task_id, value, comment))}
         configure={() => {setProblem(''); edit('rules');}}/> :
         <RulesEditor data={data} api={api} save={save} busy={busy}/>}
     </JournalDialog>}
@@ -226,9 +229,10 @@ function RulesEditor({data, api, save, busy}: {
 }
 
 function GradeEditor({entry, data, group, discipline, submit, configure, busy}: Selection & {
-  entry: Entry; data: Journal; submit: (value: number | null) => void; configure: () => void; busy: boolean;
+  entry: Entry; data: Journal; submit: (value: number | null, comment: string | null) => void; configure: () => void; busy: boolean;
 }) {
   const {row, work, cell} = entry;
+  const [comment, setComment] = useState(cell.comment ?? '');
   const maximum = data.limits[work.task_id];
   const query = new URLSearchParams({group,discipline,student:row.student_id,task:work.task_id});
   return <div className="stack">
@@ -238,18 +242,28 @@ function GradeEditor({entry, data, group, discipline, submit, configure, busy}: 
       {cell.attempts > 0 && <Link className="btn" to={'/history?'+query}><History/>Все попытки</Link>}
     </div>
     {!data.threshold ? <button className="primary" onClick={configure}>Настроить журнал</button> :
-      data.mode === 'credit' ? <div className="pair">
-        <button disabled={busy} onClick={() => submit(0)}>Незачёт</button>
-        <button disabled={busy} className="primary" onClick={() => submit(1)}>Зачёт</button>
-      </div> : <form className="stack" onSubmit={e => {
+      <form className="stack" onSubmit={e => {
         e.preventDefault();
-        submit(Number(new FormData(e.currentTarget).get('points')));
+        submit(Number(new FormData(e.currentTarget).get('points')), comment.trim() || null);
       }}>
-        <label>Баллы из {maximum}
+        {data.mode === 'credit' ? <label>Оценка
+          <select required name="points" defaultValue={cell.value ?? ''}>
+            <option disabled value="">Выберите оценку</option>
+            <option value="1">Зачёт</option>
+            <option value="0">Незачёт</option>
+          </select>
+        </label> : <label>Баллы из {maximum}
           <input required autoFocus name="points" type="number" min={0} max={maximum} defaultValue={cell.value ?? ''}/>
+        </label>}
+        <label>Комментарий для студента
+          <textarea rows={3} maxLength={2000} value={comment} disabled={busy}
+            placeholder="Например, не обработан случай пустого массива"
+            onChange={event => setComment(event.target.value)}/>
         </label>
         <button className="primary" disabled={busy}>Сохранить оценку</button>
       </form>}
-    {cell.manual && <button disabled={busy} onClick={() => submit(null)}>Сбросить ручную оценку</button>}
+    {cell.manual && <button disabled={busy} onClick={() => submit(null, null)}>
+      Сбросить ручную оценку{cell.comment && ' и комментарий'}
+    </button>}
   </div>;
 }

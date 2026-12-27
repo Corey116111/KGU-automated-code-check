@@ -37,6 +37,7 @@ class Grade(Change):
     task_id: str
     student_id: str
     value: int | None = Field(strict=True, ge=0, le=1_000_000)
+    comment: str | None = Field(default=None, max_length=2000, pattern=r"^[^\x00]*$")
 
 
 class Work(BaseModel):
@@ -141,7 +142,9 @@ def set_mark(payload: Grade, selected: Selected, db: Db):
     else:
         if payload.value > maximum:
             raise HTTPException(422, f"Максимальная оценка за работу — {maximum}")
-        db.merge(Mark(**key, value=payload.value))
+        mark = db.merge(Mark(**key, value=payload.value))
+        if "comment" in payload.model_fields_set:
+            mark.comment = (payload.comment or "").strip() or None
     db.commit()
 
 
@@ -154,7 +157,7 @@ def read_journal(db: Session, user: Profile, scope: dict[str, str], tasks: dict[
         for mark in db.query(Mark).filter_by(journal_id=journal.id, mode=journal.mode).filter(
             Mark.student_id.in_(list(students))
         ):
-            marks[mark.student_id, mark.task_id] = mark.value
+            marks[mark.student_id, mark.task_id] = mark
     mode = journal.mode if journal else "credit"
     threshold = journal.threshold if journal else None
     auto = journal.accept_solutions if journal else True
@@ -182,13 +185,14 @@ def read_journal(db: Session, user: Profile, scope: dict[str, str], tasks: dict[
             accepted = bool(attempts_for_work and attempts_for_work.accepted)
             limit = limits[work.task_id]
             manual = marks.get(key)
-            value = manual
+            value = manual.value if manual is not None else None
             if manual is None and auto and accepted:
                 value = limit
             total += value or 0
             maximum += limit
             due = work.deadline(student_id)
             cells[work.task_id] = dict(value=value, manual=manual is not None, accepted=accepted,
+                                       comment=manual.comment if manual is not None else None,
                                        attempts=attempts_for_work.count_attempts if attempts_for_work else 0,
                                        overdue=bool(due and due <= now and not accepted and value is None))
         rows.append(dict(student_id=student_id, name=name, total=total, maximum=maximum, cells=cells,

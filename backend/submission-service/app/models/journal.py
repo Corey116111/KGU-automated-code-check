@@ -1,4 +1,4 @@
-from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, UniqueConstraint
+from sqlalchemy import Boolean, Column, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.dialects.postgresql import JSONB
 
 from app.db.database import Base
@@ -28,3 +28,4 @@ class Mark(Base):
     student_id = Column(String, primary_key=True)
     mode = Column(String, primary_key=True)
     value = Column(Integer, nullable=False)
+    comment = Column(Text)

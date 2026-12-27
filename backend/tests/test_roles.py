@@ -183,20 +183,23 @@ def test_roles():
             return next(g for g in course["grades"] if g["task_id"] == tid)
 
         assert "rows" not in own and grade_for(own)["cell"] == page["rows"][0]["cells"][tid]
-        mark = dict(task_id=tid, student_id="u1", value=0, revision=page["revision"])
+        mark = dict(task_id=tid, student_id="u1", value=0, revision=page["revision"], comment="Нужна доработка")
         book("PUT", "/mark", dict(mark, student_id=created["user_id"]), status=404)
         book("PUT", "/mark", mark, status=204)
         assert not book().json()["rows"][0]["eligible"]
         own = my_course()
         assert not own["eligible"] and grade_for(own)["cell"]["value"] == 0
         assert grade_for(own)["cell"]["manual"]
+        assert grade_for(own)["cell"]["comment"] == "Нужна доработка"
         points = dict(rules, mode="points", threshold=7, limits={tid:10}, accept_solutions=False,
                       revision=book().json()["revision"])
         book("PUT", "/rules", points, status=204)
         page = book().json()
         assert page["rows"][0]["cells"][tid]["value"] is None
         assert grade_for(my_course())["cell"]["value"] is None
-        mark.update(revision=page["revision"], value=7)
+        assert grade_for(my_course())["cell"]["comment"] is None
+        mark.update(revision=page["revision"], value=7, comment="  Ошибка в цикле  ")
+        book("PUT", "/mark", dict(mark, comment="x"*2001), status=422)
         book("PUT", "/mark", dict(mark, value=11), status=422)
         book("PUT", "/mark", mark, status=204)
         page = book().json()
@@ -204,11 +207,19 @@ def test_roles():
         own = my_course()
         assert own["eligible"] and own["total"] == own["threshold"] == 7 and own["maximum"] == 10
         assert grade_for(own)["limit"] == 10 and grade_for(own)["cell"]["value"] == 7
+        assert grade_for(own)["cell"]["comment"] == "Ошибка в цикле"
+        for comment in ["  ", "−3 балла\nНе учтён пустой массив"]:
+            book("PUT", "/mark", dict(mark, revision=page["revision"], comment=comment), status=204)
+            page = book().json()
+            assert page["rows"][0]["cells"][tid]["comment"] == (comment.strip() or None)
+            assert grade_for(my_course())["cell"]["comment"] == (comment.strip() or None)
+            assert my_course()["total"] == 7
         # A classmate must not see u1's individual assignment, even by supplying its owner.
         request("PATCH", target, 200, admin, {"group_id":"23-ИСбо-1"})
         classmate = request("GET", mine + "?student_id=u1", 200, other).json()
         assert all(g["task_id"] != tid for c in classmate for g in c["grades"])
         assert all(c["total"] == 0 for c in classmate)
+        assert "пустой массив" not in str(classmate)
         request("PATCH", target, 200, admin, {"group_id":group["group_id"]})
         foreign = request("GET", mine + "?student_id=u1&group_id=23-ИСбо-1", 200, other).json()
         assert all(c["threshold"] is None and c["total"] == 0 for c in foreign)
@@ -234,6 +245,7 @@ def test_roles():
         request("DELETE", links + "/" + shared["id"], 204, admin)
         assert ("programming", teacher2["user_id"]) not in my_courses()
         book("PUT", "/mark", dict(mark, revision=page["revision"], value=None), status=204)
+        assert grade_for(my_course())["cell"]["comment"] is None
         assert book().json()["rows"][0]["total"] == 0
         # Revocation must apply to the existing session even if t1 still teaches programming elsewhere.
         original = dict(link, group_id="23-ИСбо-1")

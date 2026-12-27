@@ -135,6 +135,10 @@ small { background:#eeeef3; border-radius:12px; padding:2px 7px; font-size:12px;
 .my-course ul { margin:0; padding:0; list-style:none }
 .my-course li { overflow-wrap:anywhere; font-variant-numeric:tabular-nums }
 .my-course .attempt-link { margin-top:3px; color:var(--quiet); width:fit-content }
+.grade-comment { flex-basis:100%; min-width:0; border-left:3px solid #aacbef; padding:6px 12px;
+  background:#f6f9ff; white-space:pre-wrap; overflow-wrap:anywhere }
+.grade-comment strong { display:block; font-size:12px; color:var(--quiet); margin-bottom:3px }
+.journal-dialog textarea { width:100% }
 .profile-task .meta { display:grid; justify-items:end; gap:2px; font-size:13px }
 .no-attempt { padding-left:25px }
 .no-attempt:hover strong { text-decoration:none; color:inherit }

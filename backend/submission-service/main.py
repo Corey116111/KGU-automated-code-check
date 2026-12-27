@@ -14,6 +14,7 @@ app.include_router(submissions_router, prefix="/api/submissions", tags=["Submiss
 def create_tables():
     Base.metadata.create_all(bind=engine)
     with engine.begin() as conn:
+        conn.execute(text("ALTER TABLE journal_marks ADD COLUMN IF NOT EXISTS comment TEXT"))
         conn.execute(text("""
             ALTER TABLE submissions
               ADD COLUMN IF NOT EXISTS group_id VARCHAR NOT NULL DEFAULT '23-ИСбо-1',
