@@ -20,9 +20,12 @@ services:
 
   task-service:
     build: ./backend/task-service
+    volumes:
+      - judge-key:/run/kgu
     ports: ["127.0.0.1:8000:8000"]
     environment:
       DB_HOST: task-db
+      JUDGE_KEY_FILE: /run/kgu/judge.key
       DB_PORT: "5432"
       DB_USER: task
       DB_PASSWORD: task
@@ -52,12 +55,14 @@ services:
 
   submission-service:
     build: ./backend/submission-service
+    volumes:
+      - judge-key:/run/kgu:ro
     ports: ["127.0.0.1:8001:8000"]
     environment:
       <<: *piston-client
       DATABASE_URL: postgresql://sub:sub@submission-db:5432/submission
       TASK_SERVICE_URL: http://task-service:8000
-      INTEGRITY_TOKEN: "${INTEGRITY_TOKEN:-}"
+      JUDGE_KEY_FILE: /run/kgu/judge.key
     depends_on:
       submission-db:
         condition: service_healthy
@@ -109,3 +114,4 @@ volumes:
   submission-data:
     name: submission-service_submission_pgdata
   piston-packages:
+  judge-key:

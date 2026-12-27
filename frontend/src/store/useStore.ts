@@ -1,12 +1,11 @@
 import { create } from 'zustand';
 import type { Profile } from '../types';
 
-export const useStore = create<Profile & {change: (profile: Profile) => void}>((set) => ({
-  student: localStorage.getItem('student') || 'u1',
-  group: localStorage.getItem('group') || '23-ИСбо-1',
-  change: profile => {
-    localStorage.setItem('student', profile.student);
-    localStorage.setItem('group', profile.group);
-    set(profile);
-  },
-}));
+export const useStore = create<{profile: Profile | null | undefined}>(() => ({profile: undefined}));
+
+// Only mounted inside the authenticated routes.
+export function useProfile() {
+  const profile = useStore(s => s.profile);
+  if (!profile) throw new Error('Войдите в систему');
+  return profile;
+}

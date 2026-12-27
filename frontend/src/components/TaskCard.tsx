@@ -2,13 +2,11 @@ import { useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Archive, ArchiveRestore, ChevronRight, CircleCheck, Clock3, FlaskConical, Pencil, Trash2, UserPlus, X } from 'lucide-react';
 import { archive, assign, date, deadline, difficulty, message, remove } from '../api/client';
-import { useStore } from '../store/useStore';
 import type { Task } from '../types';
 
 interface Props {task:Task; index:number; bank:boolean; solved:boolean; reload:()=>void}
 
 export default function TaskCard({task:t,index,bank,solved,reload}:Props) {
-  const {group,student} = useStore();
   const [kind,setKind] = useState<'student'|'group'>('group');
   const [error,setError] = useState('');
   const [busy,setBusy] = useState(false);
@@ -63,7 +61,7 @@ export default function TaskCard({task:t,index,bank,solved,reload}:Props) {
         {t.assignments.map(a => <div key={a.kind+a.target}>{a.target} · до {date(a.deadline)}</div>)}
         <label>Получатель<select value={kind} onChange={e => setKind(e.target.value === 'group' ? 'group':'student')}>
           <option value="group">Группа</option><option value="student">Студент</option></select></label>
-        <label>{kind==='group'?'Название группы':'Идентификатор студента'}<input key={kind} required name="target" defaultValue={kind==='group'?group:student}/></label>
+        <label>{kind==='group'?'Название группы':'Идентификатор студента'}<input key={kind} required name="target" defaultValue={kind==='group'?'23-ИСбо-1':'u1'}/></label>
         <label>Срок сдачи<input name="due" required type="datetime-local"/></label>
         {error && <div role="alert">{error}</div>}
         <button disabled={busy} className="primary">Сохранить назначение</button>

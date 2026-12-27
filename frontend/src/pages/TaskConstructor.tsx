@@ -10,7 +10,7 @@ function blank():Example {
 
 export default function TaskConstructor() {
   const {id} = useParams();
-  const {data,error,reload} = useData(() => Promise.all([languages(),id ? task(id,true) : Promise.resolve(undefined)]));
+  const {data,error,reload} = useData(() => Promise.all([languages(),id ? task(id) : Promise.resolve(undefined)]));
   if (error) return <p role="alert">{error} <button onClick={reload}>Повторить</button></p>;
   if (!data) return <p>Загружаем редактор…</p>;
   return <Editor all={data[0]} original={data[1]}/>;

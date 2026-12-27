@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { Clock3, Cpu, History, Play, Send } from 'lucide-react';
 import * as api from '../api/client';
-import { useStore } from '../store/useStore';
+import { useProfile } from '../store/useStore';
 import type { Language, Output, Task } from '../types';
 import CodeEditor from '../components/CodeEditor';
 import { Console } from '../components/VerdictPanel';
@@ -20,7 +20,7 @@ export default function TaskPage() {
 }
 
 function Workspace({task:t,options}:{task:Task;options:Language[]}) {
-  const student = useStore(s => s.student);
+  const student = useProfile().user_id;
   const navigate = useNavigate();
   const prefix = 'draft:'+student+':'+t.task_id+':';
   const [lang,choose] = useState(options.find(l => l.code === localStorage.getItem(prefix+'lang'))?.code || options[0]?.code || '');

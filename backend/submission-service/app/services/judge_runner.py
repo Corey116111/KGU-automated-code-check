@@ -1,5 +1,6 @@
 import logging
 from datetime import datetime, timezone
+from pathlib import Path
 from urllib.parse import quote
 
 import httpx
@@ -12,18 +13,20 @@ from app.models.submission_results import SubmissionResultModel
 from app.services.piston_client import RUNTIMES, execute_code
 
 
-async def load_task(payload):
+async def load_task(payload, user):
     try:
+        key = (Path(settings.judge_key_file).read_text(encoding="ascii").strip()
+               if settings.judge_key_file else settings.judge_key.get_secret_value())
         async with httpx.AsyncClient(timeout=10) as client:
             response = await client.get(
-                f"{settings.task_service_url}/api/tasks/{quote(payload.task_id, safe='')}",
-                headers={"X-Mode": "teacher"},
+                f"{settings.task_service_url}/api/tasks/{quote(payload.task_id, safe='')}/judge",
+                headers={"X-Judge-Key": key},
             )
             if response.status_code == 404:
                 raise HTTPException(404, "Задание не найдено")
             response.raise_for_status()
             task = response.json()
-    except httpx.HTTPError:
+    except (httpx.HTTPError, OSError):
         raise HTTPException(503, "Не удалось загрузить задание. Повторите отправку позже.")
 
     if task["archived"]:
@@ -31,7 +34,7 @@ async def load_task(payload):
     if task["assignments"]:
         deadlines = [
             datetime.fromisoformat(a["deadline"]) for a in task["assignments"]
-            if a["target"] == (payload.student_id if a["kind"] == "student" else payload.group)
+            if a["target"] == (user.user_id if a["kind"] == "student" else user.group)
         ]
         if not deadlines:
             raise HTTPException(403, "Задание вам не назначено")

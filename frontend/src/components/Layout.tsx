@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { BookOpen, ChevronDown, CircleHelp, CodeXml, Files, History, Menu, PanelLeftClose, PanelLeftOpen, Plus, Search, X, GraduationCap, LibraryBig } from 'lucide-react';
-import { useStore } from '../store/useStore';
+import { useProfile } from '../store/useStore';
+import { logout, message } from '../api/client';
 
 export default function Layout() {
-  const {student, group, change} = useStore();
+  const {username, user_id, role, group} = useProfile();
+  const teacher = role === 'teacher';
+  const title = teacher ? 'Преподаватель' : 'Студент';
+  const historyTitle = teacher ? 'Решения студентов' : 'Мои решения';
+  const [error,setError] = useState('');
   const {pathname} = useLocation();
   const navigate = useNavigate();
   const [small, collapse] = useState(false);
@@ -12,7 +17,6 @@ export default function Layout() {
   const search = useRef<HTMLInputElement>(null);
   const profile = useRef<HTMLDialogElement>(null);
   const help = useRef<HTMLDialogElement>(null);
-  const bank = ['/teacher','/constructor'].includes(pathname) || pathname.endsWith('/edit');
   useEffect(() => {
     function focus(e: KeyboardEvent) {
       if (e.key === '/' && !['INPUT','TEXTAREA','SELECT'].includes(document.activeElement?.tagName || '')) {
@@ -29,27 +33,27 @@ export default function Layout() {
       <Link to="/" className="brand"><i />КГУ</Link>
       <form className="quick" onSubmit={e => {
         e.preventDefault();
-        navigate((bank ? '/teacher' : '/tasks') + '?q=' + encodeURIComponent(search.current!.value.trim()));
+        navigate((teacher ? '/teacher' : '/tasks') + '?q=' + encodeURIComponent(search.current!.value.trim()));
         search.current!.value = '';
       }}>
         <Search/><input ref={search} aria-label="Поиск заданий" placeholder="Найти задание…" /><kbd>/</kbd>
       </form>
       <div className="actions">
-        <Link className="icon" title="Создать задание" to="/constructor"><Plus/></Link>
-        <Link className="icon" title="Мои решения" to="/history"><History/></Link>
-        <button className="avatar" title="Профиль практикума" onClick={() => profile.current?.showModal()}>{student.slice(0,2).toUpperCase()}</button>
+        {teacher && <Link className="icon" title="Создать задание" to="/constructor"><Plus/></Link>}
+        <Link className="icon" title={historyTitle} to="/history"><History/></Link>
+        <button className="avatar" title="Профиль практикума" onClick={() => profile.current?.showModal()}>{username.slice(0,2).toUpperCase()}</button>
       </div>
     </header>
     {mobile && <button className="shade" aria-label="Закрыть меню" onClick={() => show(false)}/>}
     <aside onClick={() => show(false)}>
-      <b className="caption">Учебная группа</b>
-      <button className="group" title={group} onClick={() => profile.current?.showModal()}><span className="tile">{group[0]}</span><span>{group}</span><ChevronDown/></button>
+      <b className="caption">{title}</b>
+      <button className="group" title={group || username} onClick={() => profile.current?.showModal()}><span className="tile">{(group || username)[0].toUpperCase()}</span><span>{group || username}</span><ChevronDown/></button>
       <nav>
-        <NavLink to="/tasks" title="Задания" className={() => !bank && (pathname==='/' || pathname.startsWith('/task')) ? 'active' : ''}><CodeXml/><span>Задания</span></NavLink>
-        <NavLink to="/history" title="Мои решения"><History/><span>Мои решения</span></NavLink>
-        <hr/><b className="caption">Преподавателю</b>
-        <NavLink to="/teacher" title="Банк заданий"><LibraryBig/><span>Банк заданий</span></NavLink>
-        <NavLink to="/constructor" title="Создать задание"><Files/><span>Создать задание</span></NavLink>
+        {teacher ? <>
+          <NavLink to="/teacher" title="Банк заданий"><LibraryBig/><span>Банк заданий</span></NavLink>
+          <NavLink to="/constructor" title="Создать задание"><Files/><span>Создать задание</span></NavLink>
+        </> : <NavLink to="/tasks" title="Задания" className={() => pathname.startsWith('/task') ? 'active' : ''}><CodeXml/><span>Задания</span></NavLink>}
+        <NavLink to="/history" title={historyTitle}><History/><span>{historyTitle}</span></NavLink>
       </nav>
       <div className="bottom">
         <button onClick={() => help.current?.showModal()} title="Помощь"><CircleHelp/><span>Помощь</span></button>
@@ -57,25 +61,20 @@ export default function Layout() {
       </div>
     </aside>
     <main>
-      <div className="crumb"><GraduationCap/>Костромской государственный университет <span>/</span> <Link to={bank ? '/teacher' : '/'}>{bank ? 'Банк заданий' : group}</Link></div>
-      <article key={[student,group,pathname].join('/')}><Outlet /></article>
+      <div className="crumb"><GraduationCap/>Костромской государственный университет <span>/</span> <Link to={teacher ? '/teacher' : '/tasks'}>{teacher ? 'Банк заданий' : group}</Link></div>
+      <article key={user_id + pathname}><Outlet /></article>
     </main>
     <dialog ref={profile}>
-      <form className="stack" onSubmit={e => {
-        e.preventDefault();
-        const data = new FormData(e.currentTarget);
-        change({student: String(data.get('student')).trim(), group: String(data.get('group')).trim()});
-        profile.current?.close();
-      }}>
-        <div className="row"><h2>Локальный профиль</h2><button type="button" className="icon" aria-label="Закрыть" onClick={() => profile.current?.close()}><X/></button></div>
-        <label>Идентификатор студента<input name="student" defaultValue={student} required pattern=".*\S.*" maxLength={200}/></label>
-        <label>Учебная группа<input name="group" defaultValue={group} required pattern=".*\S.*" maxLength={200}/></label>
-        <button className="primary">Применить</button>
-      </form>
+      <div className="stack">
+        <div className="row"><h2>{username}</h2><button type="button" className="icon" aria-label="Закрыть" onClick={() => profile.current?.close()}><X/></button></div>
+        <p>{title} · ID {user_id}{group && ' · ' + group}</p>
+        {error && <p role="alert">{error}</p>}
+        <button onClick={() => logout().catch(e => setError(message(e)))}>Выйти</button>
+      </div>
     </dialog>
     <dialog ref={help}><div className="row"><h2><BookOpen/> Практикум КГУ</h2><button className="icon" onClick={() => help.current?.close()} aria-label="Закрыть"><X/></button></div>
-      <p>Откройте задание и выберите язык. «Запустить» выполняет код на вашем вводе. «Отправить» проверяет решение на всех тестах и сохраняет отчёт.</p>
-      <p>В банке преподаватель может назначить задание группе или студенту. Для просмотра назначений выберите соответствующий локальный профиль по значку справа вверху.</p>
+      {teacher ? <p>В банке можно создать задание и назначить его группе или студенту. Отчёты и исходный код доступны в разделе «Решения студентов».</p>
+        : <p>Откройте задание и выберите язык. «Запустить» выполняет код на вашем вводе. «Отправить» проверяет решение на всех тестах и сохраняет отчёт.</p>}
     </dialog>
   </div>;
 }

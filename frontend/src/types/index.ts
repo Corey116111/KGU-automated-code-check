@@ -43,4 +43,6 @@ export interface Submission extends Summary {
     expected_output: string | null;
   })[];
 }
-export type Profile = {student: string; group: string};
+export type Profile = {user_id: string; username: string} & (
+  {role: 'student'; group: string} | {role: 'teacher'; group: null}
+);

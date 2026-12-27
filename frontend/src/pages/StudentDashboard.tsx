@@ -3,17 +3,17 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowDownAZ, ArrowUpAZ, CodeXml, Plus, Search, X } from 'lucide-react';
 import { history, tasks, useData } from '../api/client';
 import TaskCard from '../components/TaskCard';
-import { useStore } from '../store/useStore';
+import { useProfile } from '../store/useStore';
 import { BankActions } from './TeacherDashboard';
 
 export default function StudentDashboard({bank = false}: {bank?:boolean}) {
-  const {group} = useStore();
+  const group = useProfile().group || '';
   const [params, setParams] = useSearchParams();
   const q = params.get('q') || '';
   const [tab, select] = useState(0);
   const [topic, filter] = useState('');
   const [reverse, sort] = useState(false);
-  const {data, error, reload} = useData(() => tasks(bank));
+  const {data, error, reload} = useData(tasks);
   const attempts = useData(() => bank ? Promise.resolve([]) : history());
   const solved = new Set(attempts.data?.filter(s => s.verdict === 'Accepted').map(s => s.task_id));
   const list = data || [];
@@ -29,7 +29,7 @@ export default function StudentDashboard({bank = false}: {bank?:boolean}) {
       <h1><span className="tile large">{bank ? <CodeXml/> : group[0]}</span>{bank ? 'Банк заданий' : group}</h1>
       <div className="actions">
         {bank ? <BankActions list={list} reload={reload}/> : <Link className="btn" to="/history">Мои решения</Link>}
-        <Link className="primary btn" to="/constructor"><Plus/>Создать задание</Link>
+        {bank && <Link className="primary btn" to="/constructor"><Plus/>Создать задание</Link>}
       </div>
     </div>
     <div className="tabs">{sections.map(([title,items],i) =>

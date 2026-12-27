@@ -10,8 +10,7 @@ class SubmissionBase(BaseModel):
     task_id: Identifier
     language_code: Identifier
     source_code: str = Field(max_length=100000)
-    student_id: Identifier = "u1"
-    group: Identifier = "23-ИСбо-1"
+    model_config = {"extra": "forbid"}
 
     @field_validator("source_code")
     @classmethod

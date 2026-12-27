@@ -1,6 +1,9 @@
+from pydantic import SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
+    judge_key_file: str | None = None
+    judge_key: SecretStr = SecretStr("")
     DB_HOST: str
     DB_PORT: int
     DB_USER: str

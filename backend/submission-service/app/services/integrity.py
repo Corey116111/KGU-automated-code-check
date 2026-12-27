@@ -18,7 +18,7 @@ def lock_attempt_history(db: Session, student_id: str, task_id: str) -> None:
     )
 
 
-def register_run(db: Session, payload: Run, task: dict) -> str:
+def register_run(db: Session, payload: Run, task: dict, student_id: str) -> str:
     def normalize_input(value: str) -> str:
         return value.replace("\r\n", "\n").rstrip("\n")
 
@@ -27,9 +27,9 @@ def register_run(db: Session, payload: Run, task: dict) -> str:
         case["is_public"] and normalize_input(case["input_data"]) == stdin
         for case in task["test_cases"]
     )
-    lock_attempt_history(db, payload.student_id, payload.task_id)
+    lock_attempt_history(db, student_id, payload.task_id)
     run = SubmissionRunModel(
-        student_id=payload.student_id,
+        student_id=student_id,
         task_id=payload.task_id,
         language_code=payload.language_code,
         source_code=payload.source_code,

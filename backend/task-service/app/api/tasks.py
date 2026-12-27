@@ -1,10 +1,12 @@
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session, selectinload
 
+from app.api.auth import current_user, require_judge, require_teacher
+from app.models.auth import User
 from app.models.language import LanguageModel
 from app.models.tasks import AssignmentModel, TaskModel
 from app.models.tests import TestCaseModel
@@ -23,12 +25,6 @@ LANGUAGES = {
 def seed_languages(db):
     values = [dict(code=code, name=name) for code, name in LANGUAGES.items()]
     db.execute(insert(LanguageModel).values(values).on_conflict_do_nothing(index_elements=["code"]))
-
-
-def require_teacher(x_mode: str = Header(default="student")):
-    # Local mode selector until university sign-in is connected.
-    if x_mode != "teacher":
-        raise HTTPException(403, "Откройте режим преподавателя")
 
 
 teacher = [Depends(require_teacher)]
@@ -60,33 +56,37 @@ def student_view(task, student, group):
     return view
 
 
-@router.get("/languages", response_model=list[Language])
+@router.get("/languages", response_model=list[Language], dependencies=[Depends(current_user)])
 def get_languages(db: Session = Depends(get_db)):
     return languages(db, list(LANGUAGES))
 
 
 @router.get("", response_model=list[Task])
-def list_tasks(student: str = "u1", group: str = "23-ИСбо-1",
-               x_mode: str = Header(default="student"), db: Session = Depends(get_db)):
+def list_tasks(user: User = Depends(current_user), db: Session = Depends(get_db)):
     tasks = db.query(TaskModel).options(
         selectinload(TaskModel.test_cases), selectinload(TaskModel.allowed_languages),
         selectinload(TaskModel.assignments)
     ).order_by(TaskModel.title).all()
-    if x_mode == "teacher":
+    if user.role == "teacher":
         return tasks
-    return [view for t in tasks if (view := student_view(t, student, group))]
+    return [view for t in tasks if (view := student_view(t, user.user_id, user.group))]
 
 
 @router.get("/{task_id}", response_model=Task)
-def get_task(task_id: str, student: str = "u1", group: str = "23-ИСбо-1",
-             x_mode: str = Header(default="student"), db: Session = Depends(get_db)):
+def get_task(task_id: str, user: User = Depends(current_user), db: Session = Depends(get_db)):
     task = find_task(db, task_id)
-    if x_mode == "teacher":
+    if user.role == "teacher":
         return task
-    view = student_view(task, student, group)
+    view = student_view(task, user.user_id, user.group)
     if view is None:
         raise HTTPException(403, "Задание недоступно")
     return view
+
+
+@router.get("/{task_id}/judge", response_model=Task, dependencies=[Depends(require_judge)],
+            include_in_schema=False)
+def judge_task(task_id: str, db: Session = Depends(get_db)):
+    return find_task(db, task_id)
 
 
 def create(db, payload):
@@ -173,17 +173,16 @@ def find_case(db, task_id, test_id):
 
 
 @router.get("/{task_id}/test-cases", response_model=list[TestCase])
-def list_tests(task_id: str, x_mode: str = Header(default="student"), db: Session = Depends(get_db)):
-    cases = find_task(db, task_id).test_cases
-    return [case for case in cases if case.is_public or x_mode == "teacher"]
+def list_tests(task=Depends(get_task)):
+    return task.test_cases
 
 
 @router.get("/{task_id}/test-cases/{test_id}", response_model=TestCase)
-def get_test(task_id: str, test_id: int, x_mode: str = Header(default="student"), db: Session = Depends(get_db)):
-    case = find_case(db, task_id, test_id)
-    if not case.is_public:
-        require_teacher(x_mode)
-    return case
+def get_test(test_id: int, task=Depends(get_task)):
+    for case in task.test_cases:
+        if case.test_id == test_id:
+            return case
+    raise HTTPException(404, "Тест не найден")
 
 
 @router.post("/{task_id}/test-cases", response_model=TestCase, dependencies=teacher)
