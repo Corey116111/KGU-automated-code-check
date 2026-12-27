@@ -28,6 +28,7 @@ services:
       - .env
     environment:
       - DB_HOST=postgres_db
+      - USER_MANAGE_URL=${USER_MANAGE_URL:-http://host.docker.internal:8002}
     depends_on:
       postgres_db:
         condition: service_healthy

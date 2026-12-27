@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Navigate, Routes, Route } from 'react-router-dom';
 import Layout from './components/Layout';
 import StudentDashboard from './pages/StudentDashboard';
@@ -7,27 +7,57 @@ import TaskConstructor from './pages/TaskConstructor';
 import History from './pages/History';
 import Report from './components/VerdictPanel';
 import AntiCheatPage from './pages/AntiCheatPage';
+import LoginPage from './pages/LoginPage';
+import AdminPage from './pages/AdminPage';
+import TeachingPage from './pages/TeachingPage';
+import MyGroups from './pages/MyGroups';
+import { useStore } from './store/useStore';
+import { message, restoreSession } from './api/client';
 
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
 
 export default function App() {
+  const profile = useStore(s => s.profile);
+  const [error,setError] = useState('');
+  useEffect(() => {
+    restoreSession().catch(e => setError(message(e)));
+  }, []);
+  if (profile === undefined) return <div className="signin">
+    {error ? <div className="stack"><p role="alert">{error}</p>
+      <button onClick={() => window.location.reload()}>Повторить</button></div> : 'Проверяем сессию…'}
+  </div>;
+  if (!profile) return <Routes>
+    <Route path="/login" element={<LoginPage/>}/>
+    <Route path="*" element={<Navigate to="/login" replace/>}/>
+  </Routes>;
+  const teacher = profile.role === 'teacher';
+  const admin = profile.role === 'admin';
   return <Routes>
     <Route path="/" element={<Layout />}>
-      <Route index element={<StudentDashboard />} />
-      <Route path="tasks" element={<StudentDashboard />} />
-      <Route path="test-zone" element={<Navigate to="/tasks" replace />} />
-      <Route path="task/:id" element={<TaskPage />} />
-      <Route path="task/:id/edit" element={<TaskConstructor />} />
-      <Route path="teacher" element={<StudentDashboard bank />} />
-      <Route path="constructor" element={<TaskConstructor />} />
-      <Route path="history" element={<History />} />
-      <Route path="history/:id" element={<Report />} />
-      <Route path="anticheat" element={<AntiCheatPage />} />
-      <Route path="analytics" element={
-        <Suspense fallback={<p role="status">Загружаем аналитику…</p>}>
-          <AnalyticsPage />
-        </Suspense>
-      } />
+      {admin ? <>
+        <Route path="admin/users" element={<AdminPage/>} />
+        <Route path="admin/groups" element={<AdminPage groupsTab/>} />
+        <Route path="admin/disciplines" element={<TeachingPage/>} />
+      </> : teacher ? <>
+        <Route path="task/:id/edit" element={<TaskConstructor />} />
+        <Route path="teacher" element={<StudentDashboard bank />} />
+        <Route path="teacher/groups" element={<MyGroups/>} />
+        <Route path="constructor" element={<TaskConstructor />} />
+        <Route path="anticheat" element={<AntiCheatPage />} />
+        <Route path="analytics" element={
+          <Suspense fallback={<p role="status">Загружаем аналитику…</p>}>
+            <AnalyticsPage />
+          </Suspense>
+        } />
+      </> : <>
+        <Route path="tasks" element={<StudentDashboard />} />
+        <Route path="task/:id" element={<TaskPage />} />
+      </>}
+      {!admin && <>
+        <Route path="history" element={<History />} />
+        <Route path="history/:id" element={<Report />} />
+      </>}
+      <Route path="*" element={<Navigate to={admin ? '/admin/users' : teacher ? '/teacher' : '/tasks'} replace/>} />
     </Route>
   </Routes>;
 }

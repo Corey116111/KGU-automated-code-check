@@ -10,8 +10,7 @@ class SubmissionBase(BaseModel):
     task_id: Identifier
     language_code: Identifier
     source_code: str = Field(max_length=100000)
-    student_id: Identifier = "u1"
-    group: Identifier = "23-ИСбо-1"
+    model_config = {"extra": "forbid"}
 
     @field_validator("source_code")
     @classmethod
@@ -23,6 +22,38 @@ class SubmissionBase(BaseModel):
 
 class Run(SubmissionBase):
     stdin: str = Field(default="", max_length=100000)
+
+
+class IntegrityRun(BaseModel):
+    run_id: str
+    language_code: str
+    source_code: str
+    started_at: datetime
+    finished_at: datetime | None
+    duration_ms: int | None
+    time_ms: int | None
+    matches_public_input: bool
+    status: Literal["running", "done", "error", "interrupted"]
+    verdict: str | None
+
+    model_config = {"from_attributes": True}
+
+
+class IntegritySummary(BaseModel):
+    submission_id: str
+    student_id: str
+    task_id: str
+    submitted_at: datetime
+    language_code: str
+    submitted_source_code: str
+    first_run_at: datetime | None
+    elapsed_seconds: float | None = Field(
+        description="Интервал от первого связанного запуска до отправки, включая паузы.",
+    )
+    run_count: int
+    custom_input_run_count: int
+    code_version_count: int
+    runs: list[IntegrityRun]
 
 
 class Appeal(BaseModel):
@@ -37,6 +68,7 @@ class Result(BaseModel):
     is_public: bool
     input_data: str | None
     expected_output: str | None
+    comment: str | None = None
     stdout: str | None
     stderr: str | None
 
@@ -44,6 +76,9 @@ class Result(BaseModel):
 
 
 class Summary(BaseModel):
+    group_id: str
+    discipline_id: str
+    teacher_id: str
     submission_id: str
     task_id: str
     task_title: str | None
