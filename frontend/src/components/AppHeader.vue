@@ -1,6 +1,6 @@
 <template>
   <header class="site-header">
-    <Logo /> 
+    <BrandLogo />
 
     <div class="header-tools">
       <Button class="header-action" icon="pi pi-bell" text rounded aria-label="Уведомления" />

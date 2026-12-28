@@ -1,28 +1,33 @@
 <script setup>
 import { ref } from 'vue'
 
-import Button from 'primevue/button';
-import IconField from 'primevue/iconfield';
-import InputIcon from 'primevue/inputicon';
-import InputText from 'primevue/inputtext';
+import Button from 'primevue/button'
+import IconField from 'primevue/iconfield'
+import InputIcon from 'primevue/inputicon'
+import InputText from 'primevue/inputtext'
 
-import Logo from '@/components/Logo.vue';
+import BrandLogo from '@/components/BrandLogo.vue'
 
 import { useAuthStore } from '@/stores/auth'
+import { useRouter } from 'vue-router'
 
 const username = ref('')
 const password = ref('')
-const authUser =  useAuthStore()
+const authUser = useAuthStore()
+const router = useRouter()
 
 const handleLogin = async () => {
   await authUser.login(username.value, password.value)
+  await router.replace({
+    name: 'dashboard',
+  })
 }
 </script>
 <template>
   <main class="login-page">
     <section class="login-card" aria-labelledby="login-title">
       <div class="login-heading">
-        <Logo />
+        <BrandLogo />
 
         <div class="login-heading-copy">
           <h1 id="login-title">Добро пожаловать</h1>
@@ -62,7 +67,6 @@ const handleLogin = async () => {
 
         <Button type="submit" label="Войти" class="login-submit" />
       </form>
-
     </section>
   </main>
 </template>
@@ -253,4 +257,3 @@ const handleLogin = async () => {
   }
 }
 </style>
-

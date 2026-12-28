@@ -27,9 +27,9 @@ export const useAuthStore = defineStore('auth', () => {
     user.value = data
   }
 
-  function logout() {
+  async function logout() {
+    await api.post('/auth/logout')
     user.value = null
-    api.post('/auth/logout')
   }
 
   return { user, isInitialized, isAuthenticated, fetchUser, logout, login }
