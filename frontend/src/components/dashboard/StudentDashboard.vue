@@ -25,17 +25,6 @@ const results = [
         ><small>Средний балл</small></template
       ></Card
     >
-    <Card class="actions-card"
-      ><template #content
-        ><Button
-          label="Перейти к заданиям"
-          icon="pi pi-arrow-right"
-          icon-pos="right"
-          class="primary" /><Button label="Открыть мой журнал" icon="pi pi-book" outlined /><Button
-          label="История решений"
-          icon="pi pi-history"
-          outlined /></template
-    ></Card>
     <Card class="results-card"
       ><template #title>Последние результаты</template
       ><template #content>

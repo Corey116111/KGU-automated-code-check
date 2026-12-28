@@ -56,16 +56,6 @@ const submissions = [
         ><small>Критичных: 4 (срок сегодня)</small></template
       ></Card
     >
-    <Card class="actions-card"
-      ><template #content
-        ><Button label="Создать задание" icon="pi pi-plus" class="primary" /><Button
-          label="Открыть журнал"
-          icon="pi pi-book"
-          outlined /><Button
-          label="Управление заданиями"
-          icon="pi pi-sliders-h"
-          outlined /></template
-    ></Card>
     <Card class="results-card"
       ><template #title>Последние отправки студентов</template
       ><template #content>

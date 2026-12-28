@@ -57,16 +57,6 @@ const changes = [
         ><small>Назначено курсов и потоков</small></template
       ></Card
     >
-    <Card class="actions-card"
-      ><template #content
-        ><Button label="Пользователи" icon="pi pi-user" class="primary" /><Button
-          label="Группы"
-          icon="pi pi-users"
-          outlined /><Button label="Дисциплины" icon="pi pi-book" outlined /><Button
-          label="Назначения"
-          icon="pi pi-link"
-          outlined /></template
-    ></Card>
     <Card class="results-card"
       ><template #title>Последние изменения и назначения</template
       ><template #content>

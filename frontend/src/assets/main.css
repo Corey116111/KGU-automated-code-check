@@ -1,5 +1,8 @@
 @import './base.css';
 @import './dashboard.css';
+@import './app-header.css';
+@import './brand-logo.css';
+@import './login.css';
 
 #app {
   width: 100%;
