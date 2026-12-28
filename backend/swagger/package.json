@@ -1,0 +1,8 @@
+{
+  "name": "codejudge-swagger",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "swagger-ui-dist": "^5.17.14"
+  }
+}
