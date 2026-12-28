@@ -1,7 +1,32 @@
 <script setup>
+import { ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
 
 const authStore = useAuthStore()
+const router = useRouter()
+const profileMenu = ref()
+
+const handleLogout = async () => {
+  try {
+    await authStore.logout()
+  } finally {
+    await router.replace({ name: 'login' })
+  }
+}
+
+const profileMenuItems = [
+  {
+    label: 'Выйти',
+    icon: 'pi pi-sign-out',
+    class: 'logout-item',
+    command: handleLogout,
+  },
+]
+
+const toggleProfileMenu = (event) => {
+  profileMenu.value?.toggle(event)
+}
 </script>
 
 <template>
@@ -12,7 +37,16 @@ const authStore = useAuthStore()
       <Button class="header-action" icon="pi pi-bell" text rounded aria-label="Уведомления" />
       <Button class="header-action" icon="pi pi-cog" text rounded aria-label="Настройки" />
 
-      <Avatar class="header-avatar" label="К" shape="circle" aria-label="Профиль пользователя" />
+      <button
+        class="avatar-trigger"
+        type="button"
+        aria-label="Открыть меню профиля"
+        aria-haspopup="true"
+        @click="toggleProfileMenu"
+      >
+        <Avatar class="header-avatar" label="К" shape="circle" />
+      </button>
+      <Menu ref="profileMenu" :model="profileMenuItems" popup />
     </div>
   </header>
 </template>
@@ -84,6 +118,25 @@ const authStore = useAuthStore()
 .header-tools {
   gap: 0.95rem;
   margin-left: auto;
+}
+
+.avatar-trigger {
+  display: inline-flex;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+}
+
+.avatar-trigger:focus-visible {
+  outline: 2px solid #2563eb;
+  outline-offset: 3px;
+}
+
+:deep(.logout-item .p-menu-item-link),
+:deep(.logout-item .p-menu-item-icon) {
+  color: #dc2626;
 }
 
 :deep(.header-action.p-button) {
