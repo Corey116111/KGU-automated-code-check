@@ -1,3 +1,43 @@
+<script setup>
+const submissions = [
+  {
+    student: 'Алексей Иванов',
+    task: 'Лабораторная работа №6',
+    group: 'ИБ-21',
+    date: '28 дек, 12:40',
+    status: 'На проверку',
+  },
+  {
+    student: 'Елена Смирнова',
+    task: 'Лабораторная работа №6',
+    group: 'ИБ-21',
+    date: '28 дек, 11:15',
+    status: 'На проверку',
+  },
+  {
+    student: 'Михаил Петров',
+    task: 'Тест 3: Алгоритмы',
+    group: 'ИБ-22',
+    date: '27 дек, 19:30',
+    status: 'Проверено (4/5)',
+  },
+  {
+    student: 'Анна Кузнецова',
+    task: 'Проект, этап 1',
+    group: 'ИБ-21',
+    date: '27 дек, 17:05',
+    status: 'На проверку',
+  },
+  {
+    student: 'Дмитрий Волков',
+    task: 'Практика №4',
+    group: 'ИБ-23',
+    date: '26 дек, 15:20',
+    status: 'Проверено (5/5)',
+  },
+]
+</script>
+
 <template>
   <section class="dashboard-grid">
     <Card class="metric-card"
@@ -17,64 +57,30 @@
       ></Card
     >
     <Card class="actions-card"
-      ><template #content>
-        <Button label="Создать задание" icon="pi pi-plus" class="primary" />
-        <Button label="Открыть журнал" icon="pi pi-book" outlined />
-        <Button label="Управление заданиями" icon="pi pi-sliders-h" outlined /> </template
+      ><template #content
+        ><Button label="Создать задание" icon="pi pi-plus" class="primary" /><Button
+          label="Открыть журнал"
+          icon="pi pi-book"
+          outlined /><Button
+          label="Управление заданиями"
+          icon="pi pi-sliders-h"
+          outlined /></template
     ></Card>
     <Card class="results-card"
       ><template #title>Последние отправки студентов</template
       ><template #content>
-        <table>
-          <thead>
-            <tr>
-              <th>Студент</th>
-              <th>Задание</th>
-              <th>Группа</th>
-              <th>Дата</th>
-              <th>Статус</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Алексей Иванов</td>
-              <td>Лабораторная работа №6</td>
-              <td>ИБ-21</td>
-              <td>28 дек, 12:40</td>
-              <td>На проверку</td>
-            </tr>
-            <tr>
-              <td>Елена Смирнова</td>
-              <td>Лабораторная работа №6</td>
-              <td>ИБ-21</td>
-              <td>28 дек, 11:15</td>
-              <td>На проверку</td>
-            </tr>
-            <tr>
-              <td>Михаил Петров</td>
-              <td>Тест 3: Алгоритмы</td>
-              <td>ИБ-22</td>
-              <td>27 дек, 19:30</td>
-              <td>Проверено (4/5)</td>
-            </tr>
-            <tr>
-              <td>Анна Кузнецова</td>
-              <td>Проект, этап 1</td>
-              <td>ИБ-21</td>
-              <td>27 дек, 17:05</td>
-              <td>На проверку</td>
-            </tr>
-            <tr>
-              <td>Дмитрий Волков</td>
-              <td>Практика №4</td>
-              <td>ИБ-23</td>
-              <td>26 дек, 15:20</td>
-              <td>Проверено (5/5)</td>
-            </tr>
-          </tbody>
-        </table>
-      </template></Card
-    >
+        <DataTable
+          :value="submissions"
+          class="dashboard-table teacher-table"
+          size="small"
+          responsive-layout="scroll"
+        >
+          <Column field="student" header="Студент" /><Column field="task" header="Задание" /><Column
+            field="group"
+            header="Группа"
+          /><Column field="date" header="Дата" /><Column field="status" header="Статус" />
+        </DataTable> </template
+    ></Card>
     <Card class="deadlines-card"
       ><template #title>Задания, ожидающие проверки</template
       ><template #content>

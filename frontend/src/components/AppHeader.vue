@@ -1,8 +1,14 @@
+<script setup>
+import { useAuthStore } from '@/stores/auth'
+
+const authStore = useAuthStore()
+</script>
+
 <template>
   <header class="site-header">
     <BrandLogo />
 
-    <div class="header-tools">
+    <div v-if="authStore.isAuthenticated" class="header-tools">
       <Button class="header-action" icon="pi pi-bell" text rounded aria-label="Уведомления" />
       <Button class="header-action" icon="pi pi-cog" text rounded aria-label="Настройки" />
 

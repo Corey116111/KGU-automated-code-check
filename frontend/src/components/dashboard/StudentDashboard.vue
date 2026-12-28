@@ -1,3 +1,12 @@
+<script setup>
+const results = [
+  { name: 'Математический анализ — Практика №6', score: '5 / 5', date: '24 дек', good: true },
+  { name: 'Программирование на Python — Лаб №4', score: '4.5 / 5', date: '22 дек', good: true },
+  { name: 'Дискретная математика — Тест 2', score: '4 / 5', date: '19 дек', good: false },
+  { name: 'Алгоритмы и структуры данных — ДЗ 3', score: '5 / 5', date: '17 дек', good: true },
+]
+</script>
+
 <template>
   <section class="dashboard-grid">
     <Card class="metric-card"
@@ -17,52 +26,34 @@
       ></Card
     >
     <Card class="actions-card"
-      ><template #content>
-        <Button
+      ><template #content
+        ><Button
           label="Перейти к заданиям"
           icon="pi pi-arrow-right"
           icon-pos="right"
-          class="primary"
-        />
-        <Button label="Открыть мой журнал" icon="pi pi-book" outlined />
-        <Button label="История решений" icon="pi pi-history" outlined /> </template
+          class="primary" /><Button label="Открыть мой журнал" icon="pi pi-book" outlined /><Button
+          label="История решений"
+          icon="pi pi-history"
+          outlined /></template
     ></Card>
     <Card class="results-card"
       ><template #title>Последние результаты</template
       ><template #content>
-        <table>
-          <thead>
-            <tr>
-              <th>Наименование</th>
-              <th>Оценка</th>
-              <th>Дата</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td>Математический анализ — Практика №6</td>
-              <td><i class="ok" />5 / 5</td>
-              <td>24 дек</td>
-            </tr>
-            <tr>
-              <td>Программирование на Python — Лаб №4</td>
-              <td><i class="ok" />4.5 / 5</td>
-              <td>22 дек</td>
-            </tr>
-            <tr>
-              <td>Дискретная математика — Тест 2</td>
-              <td><i />4 / 5</td>
-              <td>19 дек</td>
-            </tr>
-            <tr>
-              <td>Алгоритмы и структуры данных — ДЗ 3</td>
-              <td><i class="ok" />5 / 5</td>
-              <td>17 дек</td>
-            </tr>
-          </tbody>
-        </table>
-      </template></Card
-    >
+        <DataTable
+          :value="results"
+          class="dashboard-table student-table"
+          size="small"
+          responsive-layout="scroll"
+        >
+          <Column field="name" header="Наименование" />
+          <Column header="Оценка"
+            ><template #body="{ data }"
+              ><i :class="{ ok: data.good }" />{{ data.score }}</template
+            ></Column
+          >
+          <Column field="date" header="Дата" />
+        </DataTable> </template
+    ></Card>
     <Card class="deadlines-card"
       ><template #title>Ближайшие дедлайны</template
       ><template #content>
