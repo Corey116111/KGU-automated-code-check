@@ -4,6 +4,23 @@ x-piston-client: &piston-client
   PISTON_URL: http://piston:2000/api/v2
 
 services:
+  swagger:
+    build: ./backend/swagger
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on:
+      user-manage:
+        condition: service_healthy
+      task-service:
+        condition: service_healthy
+      submission-service:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/openapi.json').then(r => process.exit(r.ok ? 0 : 1))"]
+      interval: 30s
+      start_period: 10s
+      timeout: 8s
+      retries: 3
+
   user-db:
     image: postgres:15-alpine
     environment:
