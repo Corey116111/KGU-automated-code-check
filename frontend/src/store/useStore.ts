@@ -1,23 +1,11 @@
 import { create } from 'zustand';
-import type { User, Submission } from '../types';
-import apiClient, { mockUser } from '../api/client';
+import type { Profile } from '../types';
 
-interface Store {
-  user: User | null;
-  lastSubmission: Submission | null;
-  loadUser: () => Promise<void>;
-  runCode: (taskId: string, code: string) => Promise<void>;
+export const useStore = create<{profile: Profile | null | undefined}>(() => ({profile: undefined}));
+
+// Only mounted inside the authenticated routes.
+export function useProfile() {
+  const profile = useStore(s => s.profile);
+  if (!profile) throw new Error('Войдите в систему');
+  return profile;
 }
-
-export const useStore = create<Store>((set) => ({
-  user: null,
-  lastSubmission: null,
-  loadUser: async () => {
-    const u = await apiClient.getUser();
-    set({ user: u ?? mockUser });
-  },
-  runCode: async (taskId, code) => {
-    const sub = await apiClient.submitCode(taskId, code);
-    set({ lastSubmission: sub });
-  },
-}));
