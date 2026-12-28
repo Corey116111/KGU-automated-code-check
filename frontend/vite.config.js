@@ -23,4 +23,13 @@ export default defineConfig({
       '@': fileURLToPath(new URL('./src', import.meta.url)),
     },
   },
+  server: {
+    proxy: {
+      '/api': { // для нгинкс если /auth/login, иначе надо rewrite для отрезки /auth тут добавить
+        target: 'http://localhost:8002',
+        changeOrigin: true,
+      },
+      // добавить другие микросервисы todo
+    },
+  },
 })

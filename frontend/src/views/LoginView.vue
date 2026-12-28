@@ -8,11 +8,14 @@ import InputText from 'primevue/inputtext';
 
 import Logo from '@/components/Logo.vue';
 
+import { useAuthStore } from '@/stores/auth'
+
 const username = ref('')
 const password = ref('')
+const authUser =  useAuthStore()
 
-const handleLogin = () => {
-  // Login logic here
+const handleLogin = async () => {
+  await authUser.login(username.value, password.value)
 }
 </script>
 <template>

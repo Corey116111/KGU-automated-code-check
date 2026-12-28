@@ -14,6 +14,7 @@
   },
   "dependencies": {
     "@primeuix/themes": "2.0.3",
+    "axios": "^1.23.0",
     "pinia": "^4.1.0",
     "primeicons": "7.0.0",
     "primevue": "4.5.5",
