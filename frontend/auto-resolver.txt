@@ -1,0 +1,1 @@
+npm install -D unplugin-vue-components @primevue/auto-import-resolver
