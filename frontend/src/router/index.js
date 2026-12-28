@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import DashboardView from '../views/DashboardView.vue'
 import LoginView from '../views/LoginView.vue'
+import TasksView from '../views/TasksView.vue'
 
 import { useAuthStore } from '@/stores/auth'
 
@@ -22,6 +23,12 @@ const router = createRouter({
       path: '/dashboard',
       name: 'dashboard',
       component: DashboardView,
+      meta: { requiresAuth: true },
+    },
+    {
+      path: '/tasks',
+      name: 'tasks',
+      component: TasksView,
       meta: { requiresAuth: true },
     },
   ],

@@ -3,6 +3,7 @@
 @import './app-header.css';
 @import './brand-logo.css';
 @import './login.css';
+@import './tasks.css';
 
 #app {
   width: 100%;
